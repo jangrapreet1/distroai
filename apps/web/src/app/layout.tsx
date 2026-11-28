@@ -20,6 +20,11 @@ export const metadata: Metadata = {
   title: "DistroAI — Smart Distribution Management",
   description:
     "AI-native SaaS platform for Indian distributors and traders. Manage orders, inventory, invoices, and collections intelligently.",
+  openGraph: {
+    title: "DistroAI — Smart Distribution Management",
+    description:
+      "AI-native SaaS platform for Indian distributors and traders. Manage orders, inventory, invoices, and collections intelligently.",
+  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -75,6 +80,7 @@ export default function RootLayout({
         />
       </head>
       <body
+        suppressHydrationWarning
         className="antialiased"
         style={{
           backgroundColor: "var(--bg-primary)",
@@ -92,16 +98,16 @@ export default function RootLayout({
             toastOptions={{
               style: {
                 background: "var(--tooltip-bg)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border)",
+                color: "var(--tooltip-text)",
+                border: "1px solid var(--tooltip-border)",
                 borderRadius: "10px",
                 fontSize: "14px",
               },
               success: {
-                iconTheme: { primary: "var(--green)", secondary: "var(--text-primary)" },
+                iconTheme: { primary: "var(--green)", secondary: "var(--tooltip-text)" },
               },
               error: {
-                iconTheme: { primary: "var(--red)", secondary: "var(--text-primary)" },
+                iconTheme: { primary: "var(--red)", secondary: "var(--tooltip-text)" },
               },
             }}
           />

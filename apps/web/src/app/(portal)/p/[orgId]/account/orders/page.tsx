@@ -35,6 +35,8 @@ export default function OrdersPage() {
         );
     }
 
+    const ordersList = Array.isArray(orders) ? orders : (Array.isArray(orders?.orders) ? orders.orders : (Array.isArray(orders?.items) ? orders.items : []));
+
     return (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
             <Link href={`/p/${orgId}/account`} className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-[var(--gold)] mb-4 transition-colors">
@@ -45,14 +47,14 @@ export default function OrdersPage() {
 
             {isLoading ? (
                 <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" /></div>
-            ) : !orders || orders.length === 0 ? (
+            ) : ordersList.length === 0 ? (
                 <div className="text-center py-12 text-zinc-500">
                     <p className="mb-2">No orders yet</p>
                     <Link href={`/p/${orgId}`} className="text-[var(--gold)] text-sm hover:underline">Browse catalog →</Link>
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {orders.map((order: any) => (
+                    {ordersList.map((order: any) => (
                         <Link
                             key={order.id}
                             href={`/p/${orgId}/account/orders/${order.id}`}

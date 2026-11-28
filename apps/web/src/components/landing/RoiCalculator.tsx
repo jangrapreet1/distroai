@@ -18,8 +18,8 @@ export function RoiCalculator() {
     // 1. Bad debt & overdue interest savings (reducing DSO by ~15 days @ 12% p.a.)
     const workingCapitalInterestSaved = (turnoverAmount * (15 / 365) * 0.12);
     
-    // 2. Data entry & operator labor saved (approx 3 hrs/day per operator @ ₹300/hr)
-    const laborHoursSaved = Math.round(salesmenCount * 2.5 * 26);
+    // 2. Data entry & operator labor saved (field order punching + WhatsApp retailer follow-ups)
+    const laborHoursSaved = Math.round(salesmenCount * 2.5 * 26 + retailerCount * 0.1);
     const laborMoneySaved = laborHoursSaved * 120;
 
     // 3. Sales boost via instant WhatsApp reordering (+6% order frequency)
@@ -30,7 +30,7 @@ export function RoiCalculator() {
     const roiMultiplier = ((totalMonthlyBenefit / estimatedSoftwareCost)).toFixed(1);
 
     return (
-        <section id="roi-calculator" className="py-24 bg-[#050508] relative overflow-hidden border-y border-white/[0.06] scroll-mt-28">
+        <section id="roi-calculator" data-theme="dark" className="py-24 bg-[#050508] relative overflow-hidden border-y border-white/[0.06] scroll-mt-28">
             {/* Background Radial Glow */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-[radial-gradient(ellipse_at_center,rgba(201,168,76,0.1),transparent_70%)] blur-3xl pointer-events-none -z-10" />
 
@@ -173,7 +173,7 @@ export function RoiCalculator() {
                                         <Clock size={15} className="text-cyan-400" />
                                         <span>Labor & Data Entry Saved:</span>
                                     </div>
-                                    <span className="font-mono font-bold text-white">~{laborHoursSaved} hrs / mo</span>
+                                    <span className="font-mono font-bold text-white">~{laborHoursSaved} hrs (₹{laborMoneySaved.toLocaleString("en-IN")})</span>
                                 </div>
 
                                 <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between text-xs">

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import apiClient from "@/lib/api-client";
 import { formatINR } from "@/lib/utils";
+import toast from "react-hot-toast";
 
 type RangePreset = "UNSYNCED" | "MTD" | "30D" | "CUSTOM";
 
@@ -88,24 +89,21 @@ export default function TallyExportPage() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["tally-summary"] });
-            alert("Vouchers marked as synced successfully!");
+            toast.success("Vouchers marked as synced successfully!");
         },
         onError: (err: any) => {
-            alert(err.response?.data?.message || err.message || "Failed to mark as synced");
+            toast.error(err.response?.data?.message || err.message || "Failed to mark as synced");
         },
     });
 
     // Reset sync mutation
     const resetSyncMutation = useMutation({
         mutationFn: async () => {
-            if (!confirm("Are you sure you want to reset sync status? This will make previously exported vouchers available for export again.")) {
-                return;
-            }
-            // Fetch recent synced vouchers
             return apiClient.post("/api/v1/tally/reset-sync", {});
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["tally-summary"] });
+            toast.success("Sync status reset.");
         },
     });
 
@@ -156,7 +154,7 @@ export default function TallyExportPage() {
             document.body.removeChild(a);
         } catch (err: any) {
             console.error("Export download failed:", err);
-            alert("Export failed: " + (err.response?.data?.message || err.message || "Unknown error"));
+            toast.error("Export failed: " + (err.response?.data?.message || err.message || "Unknown error"));
         } finally {
             setDownloading(null);
         }

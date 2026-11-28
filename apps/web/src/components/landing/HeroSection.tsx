@@ -15,7 +15,6 @@ export function HeroSection() {
                     backgroundImage: "linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)",
                     backgroundSize: "40px 40px",
                     maskImage: "radial-gradient(ellipse 60% 50% at 50% 20%, #000 70%, transparent 100%)",
-                    WebkitMaskImage: "radial-gradient(ellipse 60% 50% at 50% 20%, #000 70%, transparent 100%)",
                 }}
             />
 

@@ -68,7 +68,7 @@ export function PricingSection() {
     ];
 
     return (
-        <section id="pricing" className="py-24 bg-[#050508] relative overflow-hidden border-t border-white/[0.06] scroll-mt-28">
+        <section id="pricing" data-theme="dark" className="py-24 bg-[#050508] relative overflow-hidden border-t border-white/[0.06] scroll-mt-28">
             {/* Ambient Background Glow */}
             <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[700px] h-[350px] bg-[radial-gradient(ellipse_at_center,rgba(201,168,76,0.12),transparent_70%)] blur-3xl pointer-events-none -z-10" />
 
@@ -199,17 +199,33 @@ export function PricingSection() {
 
                                 {/* CTA Button */}
                                 <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                                    <Link
-                                        href={plan.ctaLink}
-                                        className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition duration-150 ${
-                                            plan.popular
-                                                ? "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/25"
-                                                : "border border-white/[0.1] bg-white/[0.03] text-white hover:border-blue-500/40 hover:bg-white/[0.06]"
-                                        }`}
-                                    >
-                                        <span>{plan.cta}</span>
-                                        <ArrowRight size={15} />
-                                    </Link>
+                                    {plan.ctaLink.startsWith("http") ? (
+                                        <a
+                                            href={plan.ctaLink}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition duration-150 ${
+                                                plan.popular
+                                                    ? "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/25"
+                                                    : "border border-white/[0.1] bg-white/[0.03] text-white hover:border-blue-500/40 hover:bg-white/[0.06]"
+                                            }`}
+                                        >
+                                            <span>{plan.cta}</span>
+                                            <ArrowRight size={15} />
+                                        </a>
+                                    ) : (
+                                        <Link
+                                            href={plan.ctaLink}
+                                            className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition duration-150 ${
+                                                plan.popular
+                                                    ? "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/25"
+                                                    : "border border-white/[0.1] bg-white/[0.03] text-white hover:border-blue-500/40 hover:bg-white/[0.06]"
+                                            }`}
+                                        >
+                                            <span>{plan.cta}</span>
+                                            <ArrowRight size={15} />
+                                        </Link>
+                                    )}
                                 </motion.div>
                             </SpotlightCard>
                         );

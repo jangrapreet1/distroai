@@ -23,6 +23,7 @@ function WhatsAppCard() {
     const connectMutation = useWhatsAppConnect();
     const disconnectMutation = useWhatsAppDisconnect();
     const [connecting, setConnecting] = useState(false);
+    const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
     const status = statusData?.data ?? {};
     const isConnected = !!status.connected;
@@ -63,7 +64,7 @@ function WhatsAppCard() {
     }, [connectMutation]);
 
     const handleDisconnect = () => {
-        if (!confirm("Are you sure you want to disconnect WhatsApp? This will stop all WhatsApp notifications and bot functionality.")) return;
+        setConfirmDisconnect(false);
         disconnectMutation.mutate();
     };
 
@@ -125,13 +126,31 @@ function WhatsAppCard() {
                         <p className="text-xs text-[var(--text-muted)]">
                             Bot is active. Orders received via WhatsApp are automatically transcribed.
                         </p>
-                        <button
-                            onClick={handleDisconnect}
-                            disabled={isProcessing}
-                            className="text-xs text-red-400 hover:text-red-300 transition hover:underline"
-                        >
-                            Disconnect
-                        </button>
+                        {confirmDisconnect ? (
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={handleDisconnect}
+                                    disabled={isProcessing}
+                                    className="px-2.5 py-1 text-xs font-semibold rounded bg-red-500 text-white hover:bg-red-600 transition"
+                                >
+                                    Confirm Disconnect
+                                </button>
+                                <button
+                                    onClick={() => setConfirmDisconnect(false)}
+                                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                onClick={() => setConfirmDisconnect(true)}
+                                disabled={isProcessing}
+                                className="text-xs text-red-400 hover:text-red-300 transition hover:underline"
+                            >
+                                Disconnect
+                            </button>
+                        )}
                     </div>
                 </div>
             ) : (

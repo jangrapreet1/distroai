@@ -28,7 +28,10 @@ export default function LedgerPage() {
     if (isLoading) return <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" /></div>;
     if (!ledger) return <div className="text-center py-16 text-zinc-500">Could not load ledger data</div>;
 
-    const creditUsedPercent = Math.min((ledger.outstandingAmount / Math.max(ledger.creditLimit, 1)) * 100, 100);
+    const outstandingAmount = ledger.outstandingAmount ?? ledger.closingBalance ?? 0;
+    const creditLimit = ledger.creditLimit ?? 0;
+    const recentOrders = Array.isArray(ledger.recentOrders) ? ledger.recentOrders : [];
+    const creditUsedPercent = Math.min((outstandingAmount / Math.max(creditLimit, 1)) * 100, 100);
 
     return (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
@@ -46,15 +49,15 @@ export default function LedgerPage() {
                     </div>
                     <div>
                         <p className="text-xs text-zinc-500 uppercase tracking-wider">Outstanding Balance</p>
-                        <p className="text-3xl font-bold font-mono text-white">₹{(ledger.outstandingAmount ?? 0).toLocaleString("en-IN")}</p>
+                        <p className="text-3xl font-bold font-mono text-white">₹{outstandingAmount.toLocaleString("en-IN")}</p>
                     </div>
                 </div>
 
-                {ledger.creditLimit > 0 && (
+                {creditLimit > 0 && (
                     <div>
                         <div className="flex justify-between text-xs text-zinc-500 mb-2">
-                            <span>₹{(ledger.outstandingAmount ?? 0).toLocaleString("en-IN")} used</span>
-                            <span>₹{(ledger.creditLimit ?? 0).toLocaleString("en-IN")} limit</span>
+                            <span>₹{outstandingAmount.toLocaleString("en-IN")} used</span>
+                            <span>₹{creditLimit.toLocaleString("en-IN")} limit</span>
                         </div>
                         <div className="h-3 bg-[#222] rounded-full overflow-hidden">
                             <div
@@ -70,7 +73,7 @@ export default function LedgerPage() {
                             />
                         </div>
                         <p className="text-xs text-zinc-400 mt-2">
-                            Available credit: <span className="text-white font-mono font-medium">₹{((ledger.creditLimit ?? 0) - (ledger.outstandingAmount ?? 0)).toLocaleString("en-IN")}</span>
+                            Available credit: <span className="text-white font-mono font-medium">₹{Math.max(0, creditLimit - outstandingAmount).toLocaleString("en-IN")}</span>
                         </p>
                     </div>
                 )}
@@ -78,11 +81,11 @@ export default function LedgerPage() {
 
             {/* Transaction History */}
             <h2 className="text-lg font-bold text-white mb-4">Recent Transactions</h2>
-            {ledger.recentOrders.length === 0 ? (
+            {recentOrders.length === 0 ? (
                 <div className="text-center py-8 text-zinc-500 text-sm">No transactions yet</div>
             ) : (
                 <div className="space-y-2">
-                    {ledger.recentOrders.map((order: any) => (
+                    {recentOrders.map((order: any) => (
                         <Link
                             key={order.id}
                             href={`/p/${orgId}/account/orders/${order.id}`}

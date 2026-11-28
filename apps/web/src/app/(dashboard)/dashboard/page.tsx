@@ -10,11 +10,9 @@ import {
     RefreshCw,
     ArrowRight,
     Plus,
-    Activity,
-    Server,
     QrCode,
     Sparkles,
-    Megaphone,
+    type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import apiClient from "@/lib/api-client";
@@ -30,7 +28,6 @@ import { TopLists } from "@/components/dashboard/top-lists";
 import { CreditRiskDial } from "@/components/dashboard/CreditRiskDial";
 import { ConversionFunnel } from "@/components/dashboard/ConversionFunnel";
 import { DashboardData } from "@/types/api";
-import { motion } from "motion/react";
 
 export default function DashboardPage() {
     const user = useAuthStore((s) => s.user);
@@ -137,11 +134,14 @@ export default function DashboardPage() {
         const raw = salesData?.data?.data ?? salesData?.data ?? salesData ?? [];
         const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
         if (list.length > 0) {
-            return list.map((item: { label: string; revenue: number; orders: number }) => ({
-                day: item.label.split("-").slice(1).join("/"),
-                revenue: Number(item.revenue) || 0,
-                orders: Number(item.orders) || 0,
-            }));
+            return list.map((item: { label?: string; date?: string; revenue: number; orders: number }) => {
+                const rawLabel = String(item.label ?? item.date ?? "");
+                return {
+                    day: rawLabel.includes("-") ? rawLabel.split("-").slice(1).join("/") : rawLabel,
+                    revenue: Number(item.revenue) || 0,
+                    orders: Number(item.orders) || 0,
+                };
+            });
         }
         return [];
     }, [salesData]);
@@ -153,7 +153,7 @@ export default function DashboardPage() {
             action: string;
             color: string;
             href?: string;
-            secondaryAction?: { label: string; href: string; icon: any };
+            secondaryAction?: { label: string; href: string; icon: LucideIcon };
         }[] = [];
         if (lowStock > 0)
             items.push({
@@ -215,35 +215,43 @@ export default function DashboardPage() {
     const portalOrders = recentOrders.filter((o) => o.source === "PORTAL");
 
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 fill-mode-both">
-            {/* Live Operational Status Bar */}
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/[0.06] text-xs">
-                <div className="flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar flex-nowrap py-0.5">
-                    <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-slate-500 dark:text-zinc-400">WhatsApp Inbound:</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Active</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs">
-                        <span className="w-2 h-2 rounded-full bg-blue-500" />
-                        <span className="text-slate-500 dark:text-zinc-400">Tally XML Sync:</span>
-                        <span className="text-blue-600 dark:text-blue-400 font-semibold">Connected</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs">
-                        <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                        <span className="text-slate-500 dark:text-zinc-400">UPI Reconciliation:</span>
-                        <span className="text-indigo-600 dark:text-indigo-400 font-semibold">Real-Time</span>
-                    </div>
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 fill-mode-both">
+            {/* Executive Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
+                        {user?.firstName ? `Welcome back, ${user.firstName}` : t("dashboard")}
+                    </h1>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                        MTD revenue {formatINR(monthRevenue)} across {monthOrders} orders · {formatINR(outstanding)} market receivables
+                    </p>
                 </div>
 
-                <button
-                    onClick={() => refetch()}
-                    className="text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 flex items-center gap-1.5 transition ml-auto shrink-0 p-1 font-medium"
-                    title={t("refresh")}
-                >
-                    <RefreshCw size={12} className={isLoading ? "animate-spin" : ""} />
-                    <span className="hidden sm:inline">{t("refresh")}</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+                    <button
+                        type="button"
+                        onClick={() => refetch()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#111214] text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition whitespace-nowrap"
+                        title={t("refresh")}
+                    >
+                        <RefreshCw size={13} className={isLoading ? "animate-spin" : ""} />
+                        <span>{t("refresh")}</span>
+                    </button>
+                    <Link
+                        href="/ai"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#111214] text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition whitespace-nowrap"
+                    >
+                        <Sparkles size={13} className="text-blue-600 dark:text-blue-400" />
+                        <span>AI Copilot</span>
+                    </Link>
+                    <Link
+                        href="/orders/new"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition whitespace-nowrap"
+                    >
+                        <Plus size={14} />
+                        <span>{t("new_order")}</span>
+                    </Link>
+                </div>
             </div>
 
             {/* KPI Cards */}
@@ -327,31 +335,31 @@ export default function DashboardPage() {
 
             {/* Low Stock Alert Box */}
             {(lowStockData?.count ?? 0) > 0 && (
-                <div className="bg-red-500/[0.03] dark:bg-red-500/[0.06] border border-red-500/20 rounded-xl p-4 sm:p-5 animate-in fade-in slide-in-from-bottom-4 duration-500 delay-200 fill-mode-both">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="bg-white dark:bg-[#111214] border border-rose-200 dark:border-rose-500/25 rounded-xl p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
                         <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                            <h3 className="font-semibold text-sm text-slate-900 dark:text-white">Low Stock Alert</h3>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 font-bold font-mono border border-red-500/20">
-                                {lowStockData.count} items
+                            <span className="w-2 h-2 rounded-full bg-rose-500" />
+                            <h3 className="font-semibold text-sm text-slate-900 dark:text-zinc-100">Low Stock Alert</h3>
+                            <span className="text-[11px] px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 font-semibold font-mono tabular-nums border border-rose-200/80 dark:border-rose-500/20">
+                                {lowStockData.count} {lowStockData.count === 1 ? "SKU" : "SKUs"}
                             </span>
                         </div>
                         <div className="flex items-center gap-2.5">
                             <Link
                                 href="/purchase-orders/new?reorder=low-stock"
-                                className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition font-semibold shadow-xs active:scale-95"
+                                className="text-xs bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition font-semibold whitespace-nowrap"
                             >
                                 <Plus size={13} /> 1-Click Reorder PO
                             </Link>
                             <Link
                                 href="/inventory?lowStock=true"
-                                className="text-xs text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 transition font-medium"
+                                className="text-xs text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 transition font-medium whitespace-nowrap"
                             >
                                 View all <ArrowRight size={12} />
                             </Link>
                         </div>
                     </div>
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                         {(lowStockData.items || [])
                             .slice(0, 5)
                             .map(
@@ -365,22 +373,22 @@ export default function DashboardPage() {
                                 }) => (
                                     <div
                                         key={item.productId}
-                                        className="flex items-center justify-between p-2.5 bg-[var(--bg-secondary)]/50 rounded-lg border border-[var(--border)]"
+                                        className="flex items-center justify-between p-2.5 bg-slate-50/80 dark:bg-zinc-900/60 rounded-lg border border-slate-200/80 dark:border-zinc-800"
                                     >
                                         <div className="min-w-0 flex-1 mr-2">
-                                            <p className="text-xs font-medium truncate">{item.name}</p>
-                                            <p className="text-[10px] text-[var(--text-muted)] font-mono">
+                                            <p className="text-xs font-medium text-slate-900 dark:text-zinc-100 truncate">{item.name}</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
                                                 {item.sku}
                                             </p>
                                         </div>
                                         <div className="text-right shrink-0">
-                                            <p className="text-xs font-bold text-red-400 font-mono">
+                                            <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 font-mono tabular-nums">
                                                 {item.currentStock}
-                                                <span className="font-normal text-[var(--text-muted)]">
+                                                <span className="font-normal text-slate-400 dark:text-zinc-500">
                                                     /{item.minStockLevel}
                                                 </span>
                                             </p>
-                                            <p className="text-[10px] text-[var(--text-muted)]">{item.unit}</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-zinc-400">{item.unit}</p>
                                         </div>
                                     </div>
                                 )
@@ -432,53 +440,42 @@ export default function DashboardPage() {
                 </div>
                 <div className="lg:col-span-2">
                     {portalOrders.length > 0 ? (
-                        <div className="bg-gradient-to-br from-[#7C3AED]/5 via-[var(--bg-card)] to-[var(--bg-card)] border border-[#7C3AED]/15 rounded-[var(--radius-md)] p-5 h-full flex flex-col justify-between">
+                        <div className="bg-white dark:bg-[#111214] border border-slate-200/80 dark:border-zinc-800 rounded-xl p-5 h-full flex flex-col justify-between">
                             <div>
                                 <div className="flex items-center justify-between mb-4">
                                     <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-[#7C3AED] animate-pulse" />
-                                        <h3 className="font-semibold text-sm">{t("portal_orders")}</h3>
-                                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#7C3AED]/15 text-[#A78BFA] font-semibold font-mono">
+                                        <div className="w-2 h-2 rounded-full bg-indigo-500" />
+                                        <h3 className="font-semibold text-sm text-slate-900 dark:text-zinc-100">{t("portal_orders")}</h3>
+                                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold font-mono tabular-nums border border-indigo-200/80 dark:border-indigo-500/25">
                                             {portalOrders.length}
                                         </span>
                                     </div>
                                     <Link
                                         href="/orders?source=PORTAL"
-                                        className="text-xs text-[#A78BFA] hover:underline flex items-center gap-1 transition font-medium"
+                                        className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 transition font-medium"
                                     >
                                         {t("view_all")} <ArrowRight size={12} />
                                     </Link>
                                 </div>
                                 <div className="space-y-2">
                                     {portalOrders.slice(0, 4).map((o) => (
-                                        <Link key={o.id} href={`/orders/${o.id}`}>
-                                            <div className="flex items-center justify-between p-3 rounded-lg bg-[var(--bg-secondary)]/50 border border-[var(--border)] hover:bg-[var(--bg-card-hover)] transition">
-                                                <div className="flex-1 min-w-0">
-                                                    <p className="text-sm font-medium truncate">
+                                        <Link key={o.id} href={`/orders/${o.id}`} className="block">
+                                            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50/70 dark:bg-zinc-900/60 border border-slate-200/70 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 transition">
+                                                <div className="flex-1 min-w-0 pr-2">
+                                                    <p className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
                                                         {o.customer?.name ?? "Unknown"} —{" "}
-                                                        <span
-                                                            className="text-[var(--gold)]"
-                                                            style={{ fontFamily: "var(--font-mono)" }}
-                                                        >
+                                                        <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400 font-semibold">
                                                             {formatINR(o.netAmount)}
                                                         </span>
                                                     </p>
-                                                    <p className="text-xs text-[var(--text-muted)] font-mono">
+                                                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono tabular-nums mt-0.5">
                                                         {o.orderNumber} ·{" "}
                                                         {formatDistanceToNow(new Date(o.createdAt), {
                                                             addSuffix: true,
                                                         })}
                                                     </p>
                                                 </div>
-                                                <span
-                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                                                        o.status === "DRAFT"
-                                                            ? "badge-draft"
-                                                            : o.status === "CONFIRMED"
-                                                            ? "badge-confirmed"
-                                                            : "badge-packed"
-                                                    }`}
-                                                >
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 shrink-0">
                                                     {o.status}
                                                 </span>
                                             </div>
@@ -488,24 +485,25 @@ export default function DashboardPage() {
                             </div>
                         </div>
                     ) : (
-                        <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-[var(--radius-md)] p-5 h-full flex flex-col justify-between">
+                        <div className="bg-white dark:bg-[#111214] border border-slate-200/80 dark:border-zinc-800 rounded-xl p-5 h-full flex flex-col justify-between">
                             <div>
-                                <div className="flex items-center gap-2 mb-3">
-                                    <QrCode size={16} className="text-[var(--gold)]" />
-                                    <h3 className="font-semibold text-sm">Dynamic UPI Reconciliation</h3>
+                                <div className="flex items-center gap-2 mb-2.5">
+                                    <QrCode size={16} className="text-blue-600 dark:text-blue-400" />
+                                    <h3 className="font-semibold text-sm text-slate-900 dark:text-zinc-100">Dynamic UPI Reconciliation</h3>
                                 </div>
-                                <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                                    Invoices dispatched via WhatsApp automatically embed NPCI deep-link QR codes.
-                                    Collections post automatically to Tally with 0 manual intervention.
+                                <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                                    Invoices dispatched via WhatsApp embed NPCI deep-link QR codes so collections reconcile directly against customer ledgers and Tally vouchers.
                                 </p>
                             </div>
-                            <div className="mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-between">
-                                <span className="text-xs font-mono text-[var(--green-bright)]">Auto-Recon: ACTIVE</span>
+                            <div className="mt-4 pt-3 border-t border-slate-200/80 dark:border-zinc-800 flex items-center justify-between">
+                                <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-zinc-400">
+                                    {formatINR(outstanding)} open receivables
+                                </span>
                                 <Link
                                     href="/invoices"
-                                    className="text-xs text-[var(--gold)] hover:underline flex items-center gap-1"
+                                    className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium flex items-center gap-1"
                                 >
-                                    Invoices <ArrowRight size={12} />
+                                    Open Invoices <ArrowRight size={12} />
                                 </Link>
                             </div>
                         </div>

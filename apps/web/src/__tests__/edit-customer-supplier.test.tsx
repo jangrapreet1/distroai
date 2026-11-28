@@ -123,7 +123,7 @@ describe("Edit Customer & Supplier Modals", () => {
             expect(screen.getByDisplayValue("Rajesh")).toBeInTheDocument();
             expect(screen.getByDisplayValue("9876543210")).toBeInTheDocument();
             expect(screen.getByDisplayValue("07AAAAA0000A1Z5")).toBeInTheDocument();
-            expect(screen.getByDisplayValue("Delhi")).toBeInTheDocument();
+            expect(screen.getAllByDisplayValue("Delhi").length).toBeGreaterThanOrEqual(2);
         });
 
         it("submits updated supplier details", () => {

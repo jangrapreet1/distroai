@@ -158,6 +158,7 @@ function WhatsAppCard() {
     const connectMutation = useWhatsAppConnect();
     const disconnectMutation = useWhatsAppDisconnect();
     const [connecting, setConnecting] = useState(false);
+    const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
     const status = statusData?.data ?? {};
     const isConnected = !!status.connected;
@@ -198,7 +199,7 @@ function WhatsAppCard() {
     }, [connectMutation]);
 
     const handleDisconnect = () => {
-        if (!confirm("Are you sure you want to disconnect WhatsApp? This will stop all WhatsApp notifications and bot functionality.")) return;
+        setConfirmDisconnect(false);
         disconnectMutation.mutate();
     };
 
@@ -271,11 +272,25 @@ function WhatsAppCard() {
 
             {/* Action button */}
             {isConnected ? (
-                <button onClick={handleDisconnect} disabled={isProcessing}
-                    className="w-full py-2.5 text-sm rounded-[var(--radius-md)] border border-red-500/30 text-red-400 hover:bg-red-500/10 transition disabled:opacity-50 flex items-center justify-center gap-2">
-                    {disconnectMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
-                    {disconnectMutation.isPending ? "Disconnecting..." : "Disconnect WhatsApp"}
-                </button>
+                confirmDisconnect ? (
+                    <div className="flex items-center gap-2">
+                        <button onClick={handleDisconnect} disabled={isProcessing}
+                            className="flex-1 py-2.5 text-sm font-semibold rounded-[var(--radius-md)] bg-red-500 text-white hover:bg-red-600 transition disabled:opacity-50 flex items-center justify-center gap-2">
+                            {disconnectMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
+                            Confirm Disconnect
+                        </button>
+                        <button onClick={() => setConfirmDisconnect(false)}
+                            className="px-4 py-2.5 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] transition">
+                            Cancel
+                        </button>
+                    </div>
+                ) : (
+                    <button onClick={() => setConfirmDisconnect(true)} disabled={isProcessing}
+                        className="w-full py-2.5 text-sm rounded-[var(--radius-md)] border border-red-500/30 text-red-400 hover:bg-red-500/10 transition disabled:opacity-50 flex items-center justify-center gap-2">
+                        {disconnectMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
+                        {disconnectMutation.isPending ? "Disconnecting..." : "Disconnect WhatsApp"}
+                    </button>
+                )
             ) : (
                 <button onClick={handleConnect} disabled={isProcessing}
                     className="w-full py-3 text-sm font-semibold rounded-[var(--radius-md)] bg-[var(--gold)] text-[var(--bg-primary)] hover:bg-[var(--gold-light)] disabled:opacity-50 transition flex items-center justify-center gap-2">

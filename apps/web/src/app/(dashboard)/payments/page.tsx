@@ -264,7 +264,7 @@ export default function PaymentsPage() {
                                             return `₹${v}`;
                                         }} />
                                         <YAxis type="category" dataKey="label" tick={{ fontSize: 11, fill: "#9A9080" }} axisLine={false} tickLine={false} width={80} />
-                                        <Tooltip cursor={{ fill: 'var(--bg-card-hover)' }} contentStyle={{ background: "var(--tooltip-bg)", border: "1px solid var(--tooltip-border)", borderRadius: 10, fontSize: 12, color: "var(--tooltip-text)" }} formatter={(v: number | undefined) => [formatINR(v ?? 0)]} />
+                                        <Tooltip cursor={{ fill: 'var(--bg-card-hover)' }} contentStyle={{ background: "var(--tooltip-bg)", border: "1px solid var(--tooltip-border)", borderRadius: 10, fontSize: 12, color: "var(--tooltip-text)" }} formatter={(v) => [formatINR(Number(v ?? 0))]} />
                                         <Bar dataKey="value" radius={[0, 4, 4, 0]}>
                                             {ageingData.map((d, i) => <Cell key={i} fill={d.color} />)}
                                         </Bar>

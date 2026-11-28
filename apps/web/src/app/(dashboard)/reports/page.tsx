@@ -42,10 +42,43 @@ export default function PnLReportPage() {
         enabled: !!startDate && !!endDate,
     });
 
+    const metrics = useMemo(() => {
+        if (!data) return null;
+        const revenue = Number(data.revenue ?? 0);
+        const cogs = Number(data.cogs ?? 0);
+        const grossProfit = Number(data.grossProfit ?? revenue - cogs);
+        const expensesTotal =
+            typeof data.expenses === "number"
+                ? data.expenses
+                : Number(data.expenses?.total ?? 0);
+        const netProfit = Number(data.netProfit ?? grossProfit - expensesTotal);
+        const grossMargin =
+            data.grossMargin !== undefined && Number.isFinite(Number(data.grossMargin))
+                ? Number(data.grossMargin)
+                : revenue > 0
+                  ? (grossProfit / revenue) * 100
+                  : 0;
+        const netMargin =
+            data.netMargin !== undefined && Number.isFinite(Number(data.netMargin))
+                ? Number(data.netMargin)
+                : revenue > 0
+                  ? (netProfit / revenue) * 100
+                  : 0;
+        return {
+            revenue,
+            cogs,
+            grossProfit,
+            grossMargin,
+            expensesTotal,
+            netProfit,
+            netMargin,
+        };
+    }, [data]);
+
     const expenseCategories = useMemo(() => {
         if (!data?.expenses?.byCategory) return [];
         return Object.entries(data.expenses.byCategory)
-            .map(([cat, amount]) => ({ category: cat, amount: amount as number }))
+            .map(([cat, amount]) => ({ category: cat, amount: Number(amount) || 0 }))
             .sort((a, b) => b.amount - a.amount);
     }, [data]);
 
@@ -93,20 +126,20 @@ export default function PnLReportPage() {
 
             {isLoading ? (
                 <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" /></div>
-            ) : !data ? (
+            ) : !metrics ? (
                 <div className="text-center py-20 text-[var(--text-muted)]">Select a date range to view the report.</div>
             ) : (
                 <>
                     {/* Summary Cards */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <SummaryCard label="Revenue" value={data.revenue} icon={<TrendingUp size={18} />} color="var(--green-bright)" />
-                        <SummaryCard label="COGS" value={data.cogs} icon={<ShoppingCart size={18} />} color="var(--orange)" subtitle="Cost of goods sold" />
-                        <SummaryCard label="Gross Profit" value={data.grossProfit} icon={<DollarSign size={18} />}
-                            color={data.grossProfit >= 0 ? "var(--green-bright)" : "var(--red)"}
-                            subtitle={`${data.grossMargin.toFixed(1)}% margin`} />
-                        <SummaryCard label="Net Profit" value={data.netProfit} icon={data.netProfit >= 0 ? <ArrowUpRight size={18} /> : <ArrowDownRight size={18} />}
-                            color={data.netProfit >= 0 ? "var(--green-bright)" : "var(--red)"}
-                            subtitle={`${data.netMargin.toFixed(1)}% margin`} highlight />
+                        <SummaryCard label="Revenue" value={metrics.revenue} icon={<TrendingUp size={18} />} color="var(--green-bright)" />
+                        <SummaryCard label="COGS" value={metrics.cogs} icon={<ShoppingCart size={18} />} color="var(--orange)" subtitle="Cost of goods sold" />
+                        <SummaryCard label="Gross Profit" value={metrics.grossProfit} icon={<DollarSign size={18} />}
+                            color={metrics.grossProfit >= 0 ? "var(--green-bright)" : "var(--red)"}
+                            subtitle={`${metrics.grossMargin.toFixed(1)}% margin`} />
+                        <SummaryCard label="Net Profit" value={metrics.netProfit} icon={metrics.netProfit >= 0 ? <ArrowUpRight size={18} /> : <ArrowDownRight size={18} />}
+                            color={metrics.netProfit >= 0 ? "var(--green-bright)" : "var(--red)"}
+                            subtitle={`${metrics.netMargin.toFixed(1)}% margin`} highlight />
                     </div>
 
                     {/* Waterfall breakdown */}
@@ -115,11 +148,11 @@ export default function PnLReportPage() {
                             <h2 className="font-semibold">P&L Breakdown</h2>
                         </div>
                         <div className="divide-y divide-[var(--border)]">
-                            <Row label="Revenue (Invoices)" value={data.revenue} positive />
-                            <Row label="Less: Cost of Goods Sold" value={-data.cogs} />
-                            <Row label="Gross Profit" value={data.grossProfit} bold positive={data.grossProfit >= 0} />
-                            <Row label="Less: Operating Expenses" value={-data.expenses.total} />
-                            <Row label="Net Profit / (Loss)" value={data.netProfit} bold positive={data.netProfit >= 0} highlight />
+                            <Row label="Revenue (Invoices)" value={metrics.revenue} positive />
+                            <Row label="Less: Cost of Goods Sold" value={-metrics.cogs} />
+                            <Row label="Gross Profit" value={metrics.grossProfit} bold positive={metrics.grossProfit >= 0} />
+                            <Row label="Less: Operating Expenses" value={-metrics.expensesTotal} />
+                            <Row label="Net Profit / (Loss)" value={metrics.netProfit} bold positive={metrics.netProfit >= 0} highlight />
                         </div>
                     </div>
 

@@ -14,6 +14,15 @@ interface LoginResponse {
     refreshToken: string;
 }
 
+function setAccessTokenCookie(token: string) {
+    if (typeof document === "undefined") return;
+    const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+    const attrs = isHttps
+        ? "path=/;max-age=2592000;SameSite=None;Secure;Partitioned"
+        : "path=/;max-age=2592000;SameSite=Lax";
+    document.cookie = `accessToken=${token};${attrs}`;
+}
+
 export function useAuth() {
     const router = useRouter();
     const { user, org, isAuthenticated, setAuth, logout: clearAuth } = useAuthStore();
@@ -28,7 +37,7 @@ export function useAuth() {
                 accessToken: data.accessToken,
                 refreshToken: data.refreshToken,
             });
-            document.cookie = `accessToken=${data.accessToken};path=/;max-age=2592000;SameSite=Lax`;
+            setAccessTokenCookie(data.accessToken);
             toast.success(`Welcome back, ${data.user.firstName}!`);
             // Redirect to the page user was trying to access, or dashboard
             const params = new URLSearchParams(window.location.search);
@@ -61,7 +70,7 @@ export function useAuth() {
                 accessToken: data.accessToken,
                 refreshToken: data.refreshToken,
             });
-            document.cookie = `accessToken=${data.accessToken};path=/;max-age=2592000;SameSite=Lax`;
+            setAccessTokenCookie(data.accessToken);
             toast.success("Account created! Welcome to DistroAI.");
         },
         onError: (error) => {
@@ -115,8 +124,8 @@ export function useAuth() {
         mutationFn: async (tokens: { accessToken: string; refreshToken: string }) => {
             // Temporary token set to authenticate /me request
             useAuthStore.getState().setTokens(tokens);
-            document.cookie = `accessToken=${tokens.accessToken};path=/;max-age=2592000;SameSite=Lax`;
-            const res = await apiClient.get<any>("/api/v1/auth/me");
+            setAccessTokenCookie(tokens.accessToken);
+            const res = await apiClient.get<AuthUser & { organization: AuthOrg }>("/api/v1/auth/me");
             return { user: res.data, org: res.data.organization, tokens };
         },
         onSuccess: (data) => {

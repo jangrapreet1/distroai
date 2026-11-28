@@ -6,6 +6,7 @@ import Tesseract from 'tesseract.js';
 import { db, ProductOffline } from '@/lib/offline-db';
 import { Camera, RefreshCw, X, Box, ScanLine } from 'lucide-react';
 import clsx from 'clsx';
+import toast from 'react-hot-toast';
 
 interface OfflineScannerProps {
     onClose: () => void;
@@ -152,7 +153,7 @@ export function OfflineScanner({ onClose }: OfflineScannerProps) {
             }
 
             if (!found) {
-                alert("No product recognized from text. Please try again or use Barcode.");
+                toast.error("No product recognized from text. Please try again or use Barcode.");
             }
 
         } catch (error) {

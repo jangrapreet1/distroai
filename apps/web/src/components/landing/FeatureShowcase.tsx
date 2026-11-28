@@ -165,7 +165,7 @@ export function FeatureShowcase() {
                 </div>
 
                 {/* Pillar Tab Bar with Spring Indicator */}
-                <div className="flex flex-wrap items-center justify-center gap-2 max-w-4xl mx-auto p-1.5 rounded-2xl bg-white/[0.02] border border-white/[0.08] backdrop-blur-md">
+                <div className="flex flex-wrap items-center justify-center gap-2 max-w-4xl mx-auto p-1.5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.08] backdrop-blur-md">
                     {FEATURES.map((item) => {
                         const ItemIcon = item.icon;
                         const isSelected = activeTab === item.id;
@@ -194,11 +194,12 @@ export function FeatureShowcase() {
                 </div>
 
                 {/* Selected Pillar Card */}
+                <div data-theme="dark">
                 <SpotlightCard
                     spotlightColor="rgba(201, 168, 76, 0.12)"
                     className="p-6 sm:p-10 border-white/[0.08] bg-[#07070C]"
                 >
-                    <AnimatePresence mode="wait">
+                    <AnimatePresence mode="wait" initial={false}>
                         <motion.div
                             key={feature.id}
                             initial={{ opacity: 0, y: 12 }}
@@ -261,6 +262,7 @@ export function FeatureShowcase() {
                         </motion.div>
                     </AnimatePresence>
                 </SpotlightCard>
+                </div>
             </div>
         </section>
     );

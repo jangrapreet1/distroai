@@ -23,6 +23,7 @@ function BillingTab() {
     const sub = subData?.data ?? subData ?? {};
     const [upgrading, setUpgrading] = useState<string | null>(null);
     const [cancelling, setCancelling] = useState(false);
+    const [confirmCancel, setConfirmCancel] = useState(false);
     const accessToken = useAuthStore((s) => s.accessToken);
     const [isAnnual, setIsAnnual] = useState(false);
 
@@ -77,7 +78,7 @@ function BillingTab() {
     };
 
     const handleCancel = async () => {
-        if (!confirm("Are you sure you want to cancel your subscription? You'll be downgraded to the Free plan.")) return;
+        setConfirmCancel(false);
         setCancelling(true);
         try {
             const res = await fetch("/api/v1/billing/cancel", {
@@ -104,10 +105,23 @@ function BillingTab() {
                         )}
                     </div>
                     {currentPlan !== "FREE" && (
-                        <button onClick={handleCancel} disabled={cancelling}
-                            className="px-4 py-2 text-sm rounded-[var(--radius-md)] border border-red-500/30 text-red-400 hover:bg-red-500/10 transition disabled:opacity-50">
-                            {cancelling ? "Cancelling..." : "Cancel Subscription"}
-                        </button>
+                        confirmCancel ? (
+                            <div className="flex items-center gap-2">
+                                <button onClick={handleCancel} disabled={cancelling}
+                                    className="px-3 py-2 text-xs font-semibold rounded-[var(--radius-md)] bg-red-500 text-white hover:bg-red-600 transition disabled:opacity-50">
+                                    {cancelling ? "Cancelling..." : "Confirm Downgrade to Free"}
+                                </button>
+                                <button onClick={() => setConfirmCancel(false)}
+                                    className="px-3 py-2 text-xs rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] transition">
+                                    Keep Plan
+                                </button>
+                            </div>
+                        ) : (
+                            <button onClick={() => setConfirmCancel(true)} disabled={cancelling}
+                                className="px-4 py-2 text-sm rounded-[var(--radius-md)] border border-red-500/30 text-red-400 hover:bg-red-500/10 transition disabled:opacity-50">
+                                {cancelling ? "Cancelling..." : "Cancel Subscription"}
+                            </button>
+                        )
                     )}
                 </div>
                 {sub?.limits && Object.entries(sub.limits as Record<string, { current: number; max: number }>).map(([k, v]) => (

@@ -102,29 +102,31 @@ export default function CommissionsPage() {
                                         <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">
                                             No commission data for this period. Add commission to orders or set commission rates on products.
                                         </td></tr>
-                                    ) : salesmen.map((s: any) => (
-                                        <Fragment key={s.salesmanId}>
+                                    ) : salesmen.map((s: any, sIdx: number) => {
+                                        const rowKey = s.salesmanId || s.id || `salesman-${sIdx}`;
+                                        return (
+                                        <Fragment key={rowKey}>
                                             <tr
-                                                onClick={() => setExpandedSalesman(expandedSalesman === s.salesmanId ? null : s.salesmanId)}
+                                                onClick={() => setExpandedSalesman(expandedSalesman === rowKey ? null : rowKey)}
                                                 className="border-b border-[var(--border)] hover:bg-[var(--bg-card-hover)] cursor-pointer transition-colors">
                                                 <td className="p-4 font-medium flex items-center gap-2">
-                                                    {expandedSalesman === s.salesmanId ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                                    {expandedSalesman === rowKey ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                                     {s.name}
                                                 </td>
                                                 <td className="p-4 text-[var(--text-secondary)]">{s.territory || '—'}</td>
-                                                <td className="p-4 text-right font-mono">{s.orderCount}</td>
-                                                <td className="p-4 text-right font-mono">{formatINR(s.totalSales)}</td>
-                                                <td className="p-4 text-right font-mono text-[var(--text-muted)]">{s.targetMonthly > 0 ? formatINR(s.targetMonthly) : '—'}</td>
+                                                <td className="p-4 text-right font-mono">{s.orderCount ?? s.ordersCount ?? 0}</td>
+                                                <td className="p-4 text-right font-mono">{formatINR(s.totalSales ?? 0)}</td>
+                                                <td className="p-4 text-right font-mono text-[var(--text-muted)]">{(s.targetMonthly ?? 0) > 0 ? formatINR(s.targetMonthly) : '—'}</td>
                                                 <td className="p-4 text-center">
-                                                    {s.targetMonthly > 0 ? (
+                                                    {(s.targetMonthly ?? 0) > 0 ? (
                                                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-medium tracking-wider border
-                                                            ${s.achievement >= 100
+                                                            ${(s.achievement ?? 0) >= 100
                                                                 ? 'bg-green-500/10 text-green-400 border-green-500/20'
-                                                                : s.achievement >= 75
+                                                                : (s.achievement ?? 0) >= 75
                                                                     ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
                                                                     : 'bg-red-500/10 text-red-400 border-red-500/20'
                                                             }`}>
-                                                            {s.achievement.toFixed(0)}%
+                                                            {(s.achievement ?? 0).toFixed(0)}%
                                                         </span>
                                                     ) : (
                                                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-medium tracking-wider border bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
@@ -132,10 +134,10 @@ export default function CommissionsPage() {
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="p-4 text-right font-mono font-bold text-[var(--gold)]">{formatINR(s.totalCommission)}</td>
+                                                <td className="p-4 text-right font-mono font-bold text-[var(--gold)]">{formatINR(s.totalCommission ?? s.commissionEarned ?? 0)}</td>
                                             </tr>
-                                            {expandedSalesman === s.salesmanId && s.productBreakdown?.length > 0 && (
-                                                <tr key={`${s.salesmanId}-breakdown`}>
+                                            {expandedSalesman === rowKey && s.productBreakdown?.length > 0 && (
+                                                <tr key={`${rowKey}-breakdown`}>
                                                     <td colSpan={7} className="bg-[var(--bg-secondary)]/50 p-0">
                                                         <div className="px-8 py-3">
                                                             <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider mb-2">Product Commission Breakdown</p>
@@ -156,7 +158,8 @@ export default function CommissionsPage() {
                                                 </tr>
                                             )}
                                         </Fragment>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>

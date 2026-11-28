@@ -106,7 +106,7 @@ export function ConversionFunnel({
                     <p className="text-xs text-[var(--text-muted)] mt-1">
                         {hasPipelineData
                             ? "End-to-end retail order intake to Tally Prime automated settlement"
-                            : "Stage yields and turnaround times compute dynamically as orders are received and dispatched."}
+                            : "No pipeline records detected yet — stage yields and turnaround times compute dynamically as orders are received and dispatched."}
                     </p>
                 </div>
                 <Link

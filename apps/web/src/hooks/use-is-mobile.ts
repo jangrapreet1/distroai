@@ -1,25 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 
 export function useIsMobile(breakpoint: number = 768): boolean {
-    const [isMobile, setIsMobile] = useState<boolean>(false);
+    const query = `(max-width: ${breakpoint - 1}px)`;
 
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-
-        const mediaQuery = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-        setIsMobile(mediaQuery.matches);
-
-        const handler = (e: MediaQueryListEvent) => {
-            setIsMobile(e.matches);
-        };
-
-        mediaQuery.addEventListener?.("change", handler);
-        return () => {
-            mediaQuery.removeEventListener?.("change", handler);
-        };
-    }, [breakpoint]);
-
-    return isMobile;
+    return useSyncExternalStore(
+        (onStoreChange) => {
+            if (typeof window === "undefined") return () => {};
+            const mediaQuery = window.matchMedia(query);
+            mediaQuery.addEventListener?.("change", onStoreChange);
+            return () => mediaQuery.removeEventListener?.("change", onStoreChange);
+        },
+        () => (typeof window !== "undefined" ? window.matchMedia(query).matches : false),
+        () => false,
+    );
 }

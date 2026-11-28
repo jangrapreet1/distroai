@@ -16,12 +16,16 @@ apiClient.interceptors.request.use((config) => {
     }
     // For FormData requests (e.g. file uploads), remove default Content-Type so browser sets multipart boundary
     if (typeof FormData !== "undefined" && config.data instanceof FormData) {
-        if (typeof (config.headers as any).delete === "function") {
-            (config.headers as any).delete("Content-Type");
-            (config.headers as any).delete("content-type");
-        } else if (config.headers) {
-            delete (config.headers as Record<string, any>)["Content-Type"];
-            delete (config.headers as Record<string, any>)["content-type"];
+        const headers = config.headers as
+            | { delete?: (name: string) => void }
+            | Record<string, unknown>
+            | undefined;
+        if (headers && typeof (headers as { delete?: (name: string) => void }).delete === "function") {
+            (headers as { delete: (name: string) => void }).delete("Content-Type");
+            (headers as { delete: (name: string) => void }).delete("content-type");
+        } else if (headers) {
+            delete (headers as Record<string, unknown>)["Content-Type"];
+            delete (headers as Record<string, unknown>)["content-type"];
         }
     }
     return config;
@@ -69,7 +73,13 @@ apiClient.interceptors.response.use(
             return Promise.reject(error);
         }
 
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        const requestUrl = String(originalRequest?.url || "");
+        const isAuthEndpoint =
+            requestUrl.includes("/auth/login") ||
+            requestUrl.includes("/auth/register") ||
+            requestUrl.includes("/auth/refresh");
+
+        if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
             if (isRefreshing) {
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
@@ -100,16 +110,19 @@ apiClient.interceptors.response.use(
                 setTokens({ accessToken: newAccess, refreshToken: newRefresh });
 
                 // Set cookie for middleware
-                document.cookie = `accessToken=${newAccess};path=/;max-age=2592000;SameSite=Lax`;
+                const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+                const attrs = isHttps ? "path=/;max-age=2592000;SameSite=None;Secure;Partitioned" : "path=/;max-age=2592000;SameSite=Lax";
+                document.cookie = `accessToken=${newAccess};${attrs}`;
 
                 processQueue(null, newAccess);
                 originalRequest.headers.Authorization = `Bearer ${newAccess}`;
                 return apiClient(originalRequest);
-            } catch (refreshError: any) {
+            } catch (refreshError: unknown) {
                 processQueue(refreshError, null);
                 // Only perform hard logout if backend explicitly rejected with 401/403 (invalid or revoked token).
                 // Do NOT log out on temporary network issues, 429 rate limits, or server restarts.
-                const isUnauthorized = refreshError?.response?.status === 401 || refreshError?.response?.status === 403;
+                const status = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined;
+                const isUnauthorized = status === 401 || status === 403;
                 if (isUnauthorized) {
                     logout();
                     document.cookie =

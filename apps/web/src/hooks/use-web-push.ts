@@ -34,9 +34,10 @@ export function useWebPush() {
         setIsSupported(supported);
 
         // Detect if running in standalone mode (iPhone Add to Home Screen)
+        const nav = window.navigator as Navigator & { standalone?: boolean };
         const isStandalone =
             window.matchMedia("(display-mode: standalone)").matches ||
-            (window.navigator as any).standalone === true;
+            nav.standalone === true;
         setIsPWA(isStandalone);
 
         if (supported) {
@@ -77,7 +78,9 @@ export function useWebPush() {
             const keyRes = await apiClient.get<{ publicKey: string }>(
                 "/api/v1/notifications/vapid-public-key"
             );
-            const vapidPublicKey = keyRes.data?.publicKey || (keyRes as any).publicKey;
+            const vapidPublicKey =
+                keyRes.data?.publicKey ||
+                (keyRes as unknown as { publicKey?: string }).publicKey;
 
             if (!vapidPublicKey) {
                 throw new Error("Failed to retrieve push encryption key.");
@@ -112,9 +115,10 @@ export function useWebPush() {
                 "Push notifications enabled! You will receive lock screen alerts for new orders."
             );
             return true;
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error("Push subscription error:", err);
-            toast.error(err?.response?.data?.message || err?.message || "Failed to enable notifications");
+            const errObj = err as { response?: { data?: { message?: string } }; message?: string };
+            toast.error(errObj?.response?.data?.message || errObj?.message || "Failed to enable notifications");
             return false;
         } finally {
             setLoading(false);
@@ -135,7 +139,7 @@ export function useWebPush() {
             setIsSubscribed(false);
             toast.success("Push notifications disabled for this device.");
             return true;
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error("Push unsubscribe error:", err);
             toast.error("Failed to disable push notifications");
             return false;
@@ -150,7 +154,7 @@ export function useWebPush() {
             await apiClient.post("/api/v1/notifications/test-push");
             toast.success("Test notification sent! Check your phone lock screen / banners.");
             return true;
-        } catch (err: any) {
+        } catch {
             toast.error("Failed to send test notification");
             return false;
         } finally {

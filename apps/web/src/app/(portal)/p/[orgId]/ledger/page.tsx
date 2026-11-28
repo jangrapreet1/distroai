@@ -6,25 +6,25 @@ import Link from "next/link";
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 
+import { usePortalAuth } from "@/contexts/portal-context";
+
 export default function LedgerPage({ params }: { params: Promise<{ orgId: string }> | { orgId: string } }) {
     const resolvedParams = params as any;
     const orgId = resolvedParams.then ? use(resolvedParams as Promise<{ orgId: string }>).orgId : resolvedParams.orgId;
     const router = useRouter();
-    const [token, setToken] = useState<string | null>(null);
+    const auth = usePortalAuth();
+    const [fallbackToken, setFallbackToken] = useState<string | null>(null);
+    const [mounted, setMounted] = useState(false);
 
-    // Retrieve token from local storage or context (We stored it in memory in the storefront, 
-    // but in a real app we'd use cookies/localStorage. For this demo, let's assume it's passed or stored).
-    // To make this simple, if there's no token, we redirect to the storefront.
     useEffect(() => {
-        // Ideally fetch from localStorage. We'll add a quick check.
-        // For Phase 8 demo, we assume the user just logged in on the storefront.
-        // Actually, since we didn't persist the token in localStorage in the storefront page, 
-        // let's just show an error if they land here without auth, or we'll allow them to go back.
+        setMounted(true);
         const storedToken = localStorage.getItem(`portal_token_${orgId}`);
         if (storedToken) {
-            setToken(storedToken);
+            setFallbackToken(storedToken);
         }
     }, [orgId]);
+
+    const token = auth.token || fallbackToken;
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['portal-ledger', orgId, token],
@@ -41,7 +41,11 @@ export default function LedgerPage({ params }: { params: Promise<{ orgId: string
         retry: false
     });
 
-    if (!token && typeof window !== 'undefined') {
+    if (!mounted) {
+        return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" /></div>;
+    }
+
+    if (!token) {
         return (
             <div className="min-h-screen flex flex-col items-center justify-center bg-black text-white p-4 text-center">
                 <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
@@ -61,7 +65,7 @@ export default function LedgerPage({ params }: { params: Promise<{ orgId: string
         return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" /></div>;
     }
 
-    if (isError) {
+    if (isError || !data) {
         return (
             <div className="min-h-screen flex flex-col items-center justify-center bg-black text-white p-4 px-6 text-center">
                 <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
@@ -71,7 +75,10 @@ export default function LedgerPage({ params }: { params: Promise<{ orgId: string
         );
     }
 
-    const { outstandingAmount, creditLimit, recentOrders } = data.data || data;
+    const ledgerPayload = data?.data || data || {};
+    const outstandingAmount = ledgerPayload.outstandingAmount ?? ledgerPayload.closingBalance ?? 0;
+    const creditLimit = ledgerPayload.creditLimit ?? 0;
+    const recentOrders = Array.isArray(ledgerPayload.recentOrders) ? ledgerPayload.recentOrders : [];
 
     return (
         <div className="min-h-screen bg-[#050505] text-[#f4f4f5]">
@@ -89,12 +96,12 @@ export default function LedgerPage({ params }: { params: Promise<{ orgId: string
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="bg-[#111] border border-[#222] rounded-xl p-6">
                         <p className="text-sm font-medium text-zinc-400 uppercase tracking-wider mb-2">Total Outstanding</p>
-                        <h2 className="text-4xl font-bold font-mono text-[var(--gold)]">₹{(outstandingAmount ?? 0).toLocaleString('en-IN')}</h2>
+                        <h2 className="text-4xl font-bold font-mono text-[var(--gold)]">₹{outstandingAmount.toLocaleString('en-IN')}</h2>
                         <p className="text-xs text-zinc-500 mt-2">Please clear dues within 15 days to avoid account hold.</p>
                     </div>
                     <div className="bg-[#111] border border-[#222] rounded-xl p-6">
                         <p className="text-sm font-medium text-zinc-400 uppercase tracking-wider mb-2">Available Credit Limit</p>
-                        <h2 className="text-4xl font-bold font-mono text-white">₹{Math.max(0, (creditLimit ?? 0) - (outstandingAmount ?? 0)).toLocaleString('en-IN')}</h2>
+                        <h2 className="text-4xl font-bold font-mono text-white">₹{Math.max(0, creditLimit - outstandingAmount).toLocaleString('en-IN')}</h2>
                         <div className="w-full bg-black h-2 rounded-full mt-4 overflow-hidden border border-[#333]">
                             <div
                                 className="h-full bg-[var(--gold)]"
@@ -137,9 +144,13 @@ export default function LedgerPage({ params }: { params: Promise<{ orgId: string
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-center">
-                                                <button className="p-1.5 text-zinc-400 hover:text-[var(--gold)] hover:bg-[var(--gold)]/10 rounded transition">
+                                                <Link
+                                                    href={`/p/${orgId}/account/orders/${order.id}`}
+                                                    className="inline-flex p-1.5 text-zinc-400 hover:text-[var(--gold)] hover:bg-[var(--gold)]/10 rounded transition"
+                                                    aria-label={`View order ${order.orderNumber}`}
+                                                >
                                                     <FileText className="w-4 h-4" />
-                                                </button>
+                                                </Link>
                                             </td>
                                         </tr>
                                     ))}

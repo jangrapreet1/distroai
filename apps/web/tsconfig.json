@@ -25,6 +25,12 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@distroai/types": [
+        "../../packages/types/src"
+      ],
+      "@distroai/types/*": [
+        "../../packages/types/src/*"
       ]
     }
   },
@@ -37,6 +43,8 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "playwright*.config.ts",
+    "e2e"
   ]
 }

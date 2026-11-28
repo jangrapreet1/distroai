@@ -49,7 +49,16 @@ export function formatINR(n: number | string | null | undefined): string {
  * Handles legacy items where pendingQty may have defaulted to 0 in the database
  * as well as items with explicit partial deliveries or cancellations.
  */
-export function getPendingQty(item: any): number {
+export interface PendingQtyItem {
+    orderedQty?: number | string | null;
+    quantity?: number | string | null;
+    deliveredQty?: number | string | null;
+    receivedQty?: number | string | null;
+    cancelledQty?: number | string | null;
+    pendingQty?: number | null;
+}
+
+export function getPendingQty(item: PendingQtyItem | null | undefined): number {
     if (!item) return 0;
     const ordered = Number(item.orderedQty ?? item.quantity ?? 0);
     const fulfilled = Number(item.deliveredQty ?? item.receivedQty ?? 0);
@@ -122,9 +131,9 @@ export async function shareOrOpenUrl(opts: {
                 url: opts.url,
             });
             return true;
-        } catch (err: any) {
+        } catch (err: unknown) {
             // AbortError is thrown when user cancels the share dialog
-            if (err?.name === "AbortError") return false;
+            if (err instanceof Error && err.name === "AbortError") return false;
         }
     }
     if (opts.fallbackUrl && typeof window !== "undefined") {
@@ -225,7 +234,7 @@ export function parseGstin(gstin: string): { valid: boolean; stateCode?: string;
  * @param filename Name of the exported file (without .csv extension)
  * @param data Array of objects (keys become headers)
  */
-export function exportToCSV<T extends Record<string, any>>(filename: string, data: T[]) {
+export function exportToCSV<T extends Record<string, unknown>>(filename: string, data: T[]) {
     if (!data || !data.length) return;
 
     // Extract headers (keys of the first object)

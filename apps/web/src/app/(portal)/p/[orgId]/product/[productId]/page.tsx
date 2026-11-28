@@ -26,10 +26,18 @@ export default function ProductDetailPage({
         queryFn: () => portalApi.get(`/api/v1/portal/${orgId}/catalog`, auth.token),
     });
 
-    const product = useMemo(() => catalog?.find((p: any) => p.id === productId), [catalog, productId]);
+    const catalogList = useMemo(() => {
+        if (Array.isArray(catalog)) return catalog;
+        if (Array.isArray(catalog?.products)) return catalog.products;
+        if (Array.isArray(catalog?.items)) return catalog.items;
+        if (Array.isArray(catalog?.data)) return catalog.data;
+        return [];
+    }, [catalog]);
+
+    const product = useMemo(() => catalogList.find((p: any) => p.id === productId), [catalogList, productId]);
     const relatedProducts = useMemo(
-        () => catalog?.filter((p: any) => p.category === product?.category && p.id !== productId)?.slice(0, 4) || [],
-        [catalog, product, productId]
+        () => catalogList.filter((p: any) => p.category === product?.category && p.id !== productId).slice(0, 4),
+        [catalogList, product, productId]
     );
 
     const [activeImageIdx, setActiveImageIdx] = useState(0);

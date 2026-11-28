@@ -20,6 +20,7 @@ export default function ExpensesPage() {
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isScanModalOpen, setIsScanModalOpen] = useState(false);
     const [prefillPOId, setPrefillPOId] = useState<string | undefined>();
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
     const [page, setPage] = useState(1);
     const [statusFilter, setStatusFilter] = useState("ALL");
@@ -224,14 +225,33 @@ export default function ExpensesPage() {
                                                         <option value="REJECTED">REJECT</option>
                                                     </select>
                                                 )}
-                                                <button
-                                                    onClick={() => {
-                                                        if (confirm('Delete expense?')) deleteMutation.mutate(exp.id);
-                                                    }}
-                                                    className="p-1 text-red-400/70 hover:text-red-400 hover:bg-red-400/10 rounded"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
+                                                {confirmDeleteId === exp.id ? (
+                                                    <div className="flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { deleteMutation.mutate(exp.id); setConfirmDeleteId(null); }}
+                                                            className="px-2 py-1 text-[10px] font-semibold rounded bg-red-500 text-white hover:bg-red-600 transition"
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setConfirmDeleteId(null)}
+                                                            className="px-2 py-1 text-[10px] rounded border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setConfirmDeleteId(exp.id)}
+                                                        aria-label="Delete expense"
+                                                        className="p-1 text-red-400/70 hover:text-red-400 hover:bg-red-400/10 rounded"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>

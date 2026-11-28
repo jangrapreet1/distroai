@@ -39,14 +39,19 @@ function PortalTab() {
 
     const [slug, setSlug] = useState("");
     const [portalEnabled, setPortalEnabled] = useState(true);
+    const [origin, setOrigin] = useState("");
     const qrRef = useRef<HTMLCanvasElement>(null);
+
+    useEffect(() => {
+        setOrigin(window.location.origin);
+    }, []);
 
     useEffect(() => {
         if (org?.slug) setSlug(org.slug);
         else if (org?.id) setSlug(org.id);
     }, [org?.slug, org?.id]);
 
-    const portalUrl = typeof window !== "undefined" ? `${window.location.origin}/p/${slug || org?.id || ""}` : "";
+    const portalUrl = `${origin}/p/${slug || org?.id || ""}`;
 
     const handleSaveSlug = () => {
         if (!slug.trim()) return;
@@ -107,7 +112,7 @@ function PortalTab() {
                     <label className="block text-sm text-[var(--text-secondary)] mb-1">Portal Slug</label>
                     <div className="flex gap-2">
                         <div className="flex-1 flex items-center gap-0 bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
-                            <span className="px-3 text-sm text-[var(--text-muted)] bg-[var(--bg-primary)] border-r border-[var(--border)] py-2.5 shrink-0">{typeof window !== "undefined" ? window.location.origin : ""}/p/</span>
+                            <span className="px-3 text-sm text-[var(--text-muted)] bg-[var(--bg-primary)] border-r border-[var(--border)] py-2.5 shrink-0">{origin}/p/</span>
                             <input
                                 value={slug}
                                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}

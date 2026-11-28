@@ -1,8 +1,17 @@
 "use client";
 
 import { useRef, useState, useMemo, useEffect } from "react";
-import { Send, Mic, MicOff, Square, ImagePlus, X, ScanLine, Plus, Command, ChevronRight } from "lucide-react";
-import type { SlashCommand } from "./ai-types";
+import {
+    ArrowUp,
+    Mic,
+    Square,
+    ImagePlus,
+    X,
+    ScanLine,
+    Command,
+    ChevronRight,
+    Slash,
+} from "lucide-react";
 import { SLASH_COMMANDS } from "./ai-types";
 
 interface ChatInputProps {
@@ -20,48 +29,74 @@ interface ChatInputProps {
 }
 
 export function ChatInput({
-    input, onInputChange, onSend, isStreaming,
-    imagePreview, imageBase64, onImageSelect, onClearImage,
-    onToggleRecording, isRecording, onShowScanner,
+    input,
+    onInputChange,
+    onSend,
+    isStreaming,
+    imagePreview,
+    imageBase64,
+    onImageSelect,
+    onClearImage,
+    onToggleRecording,
+    isRecording,
+    onShowScanner,
 }: ChatInputProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
     const paletteRef = useRef<HTMLDivElement>(null);
-    const attachMenuRef = useRef<HTMLDivElement>(null);
 
     const [showPalette, setShowPalette] = useState(false);
     const [paletteIndex, setPaletteIndex] = useState(0);
-    const [showAttachMenu, setShowAttachMenu] = useState(false);
 
-    // Close on outside click
+    // Auto-resize textarea cleanly
+    useEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    }, [input]);
+
+    // Close palette on outside click
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
-            if (paletteRef.current && !paletteRef.current.contains(e.target as Node)) setShowPalette(false);
-            if (attachMenuRef.current && !attachMenuRef.current.contains(e.target as Node)) setShowAttachMenu(false);
+            if (paletteRef.current && !paletteRef.current.contains(e.target as Node)) {
+                setShowPalette(false);
+            }
         };
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
     const filteredCommands = useMemo(() => {
-        if (!input.startsWith('/')) return [];
-        const search = input.toLowerCase();
-        const all: { command: string; label: string; description: string; icon: any; prompt: string }[] = [];
+        const search = input.startsWith("/") ? input.toLowerCase() : "/";
+        const all: { command: string; label: string; description: string; icon: React.ElementType; prompt: string }[] = [];
         for (const cmd of SLASH_COMMANDS) {
             if (cmd.subCommands) {
                 for (const sub of cmd.subCommands) {
-                    all.push({ command: sub.command, label: `${cmd.label} → ${sub.label}`, description: cmd.description, icon: cmd.icon, prompt: sub.prompt });
+                    all.push({
+                        command: sub.command,
+                        label: `${cmd.label} · ${sub.label}`,
+                        description: cmd.description,
+                        icon: cmd.icon,
+                        prompt: sub.prompt,
+                    });
                 }
             } else {
                 all.push(cmd);
             }
         }
-        return all.filter(c => c.command.startsWith(search) || c.label.toLowerCase().includes(search.replace('/', '')));
+        if (search === "/") return all;
+        return all.filter(
+            (c) =>
+                c.command.startsWith(search) ||
+                c.label.toLowerCase().includes(search.replace("/", ""))
+        );
     }, [input]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
         const val = e.target.value;
         onInputChange(val);
-        if (val.startsWith('/') && val.length >= 1) {
+        if (val.startsWith("/") && val.length >= 1) {
             setShowPalette(true);
             setPaletteIndex(0);
         } else {
@@ -71,154 +106,252 @@ export function ChatInput({
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (showPalette && filteredCommands.length > 0) {
-            if (e.key === 'ArrowDown') {
+            if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setPaletteIndex(prev => Math.min(prev + 1, filteredCommands.length - 1));
-            } else if (e.key === 'ArrowUp') {
+                setPaletteIndex((prev) => Math.min(prev + 1, filteredCommands.length - 1));
+            } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setPaletteIndex(prev => Math.max(prev - 1, 0));
-            } else if (e.key === 'Enter') {
+                setPaletteIndex((prev) => Math.max(prev - 1, 0));
+            } else if (e.key === "Enter") {
                 e.preventDefault();
                 const selected = filteredCommands[paletteIndex];
                 setShowPalette(false);
-                onInputChange('');
+                onInputChange("");
                 onSend(selected.prompt);
-            } else if (e.key === 'Escape') {
+            } else if (e.key === "Escape") {
                 e.preventDefault();
                 setShowPalette(false);
-            } else if (e.key === 'Tab') {
+            } else if (e.key === "Tab") {
                 e.preventDefault();
                 const selected = filteredCommands[paletteIndex];
-                onInputChange(selected.command + ' ');
+                onInputChange(selected.command + " ");
             }
-        } else {
-            if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                onSend(input);
-            }
+        } else if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            onSend(input);
         }
     };
 
+    const toggleSlashPalette = () => {
+        if (showPalette) {
+            setShowPalette(false);
+        } else {
+            if (!input.startsWith("/")) {
+                onInputChange("/");
+            }
+            setShowPalette(true);
+            setPaletteIndex(0);
+            textareaRef.current?.focus();
+        }
+    };
+
+    const canSend = (Boolean(input.trim()) || Boolean(imageBase64)) && !isStreaming;
+
     return (
-        <div className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-[var(--bg-secondary)] border-t border-[var(--border)]">
-            <div className="max-w-4xl mx-auto relative flex items-end gap-2">
-                <div className="flex-1 relative">
+        <div className="px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[var(--bg-primary)] border-t border-[var(--border)]">
+            <div className="max-w-3xl mx-auto relative">
+                {/* Command Palette Dropdown */}
+                {showPalette && filteredCommands.length > 0 && (
+                    <div
+                        ref={paletteRef}
+                        className="absolute left-0 bottom-full mb-2.5 w-full max-w-lg bg-[var(--bg-primary)] border border-[var(--border)] rounded-xl shadow-xl overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+                    >
+                        <div className="px-3.5 py-2.5 border-b border-[var(--border)] bg-[var(--bg-secondary)] flex items-center gap-2">
+                            <Command size={13} className="text-[var(--text-muted)]" />
+                            <span className="text-xs font-medium text-[var(--text-secondary)]">
+                                Quick Commands
+                            </span>
+                            <span className="ml-auto text-[11px] text-[var(--text-muted)] flex items-center gap-2">
+                                <span>↑↓ navigate</span>
+                                <span aria-hidden="true">·</span>
+                                <span>↵ run</span>
+                            </span>
+                        </div>
+                        <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
+                            {filteredCommands.map((cmd, i) => {
+                                const Icon = cmd.icon;
+                                const active = i === paletteIndex;
+                                return (
+                                    <button
+                                        key={cmd.command}
+                                        type="button"
+                                        onClick={() => {
+                                            setShowPalette(false);
+                                            onInputChange("");
+                                            onSend(cmd.prompt);
+                                        }}
+                                        onMouseEnter={() => setPaletteIndex(i)}
+                                        className={`w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg transition-colors ${
+                                            active
+                                                ? "bg-blue-600/10 text-[var(--text-primary)]"
+                                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
+                                        }`}
+                                    >
+                                        <div
+                                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 border ${
+                                                active
+                                                    ? "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                                                    : "border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-muted)]"
+                                            }`}
+                                        >
+                                            <Icon size={14} />
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-2 text-xs">
+                                                <span className="font-mono font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0">
+                                                    {cmd.command}
+                                                </span>
+                                                <span className="text-[var(--text-muted)] truncate">
+                                                    {cmd.label}
+                                                </span>
+                                            </div>
+                                            <p className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                                                {cmd.description}
+                                            </p>
+                                        </div>
+                                        <ChevronRight
+                                            size={14}
+                                            className={`shrink-0 ${
+                                                active ? "text-blue-600 dark:text-blue-400" : "text-[var(--text-muted)]/40"
+                                            }`}
+                                        />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* Unified Elevated Composer Container */}
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] focus-within:border-blue-500/70 focus-within:ring-2 focus-within:ring-blue-500/15 transition-all">
                     {/* Attached Image Preview */}
                     {imagePreview && (
-                        <div className="absolute left-3 bottom-full mb-2 bg-[#111] border border-[var(--border)] rounded-lg p-1.5 shadow-lg flex items-center gap-2 animate-in slide-in-from-bottom-2">
-                            <img src={imagePreview} alt="Attached" className="h-12 w-12 rounded object-cover border border-[#222]" />
-                            <button onClick={onClearImage} className="p-1 text-[var(--text-muted)] hover:text-red-400 bg-white/5 hover:bg-white/10 rounded transition">
-                                <X size={14} />
-                            </button>
+                        <div className="px-3.5 pt-3 flex items-center gap-2">
+                            <div className="relative inline-flex items-center gap-2.5 p-1.5 pr-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)]">
+                                <img
+                                    src={imagePreview}
+                                    alt="Attached preview"
+                                    className="h-10 w-10 rounded-md object-cover border border-[var(--border)]"
+                                />
+                                <span className="text-xs text-[var(--text-secondary)]">Image attached</span>
+                                <button
+                                    type="button"
+                                    onClick={onClearImage}
+                                    aria-label="Remove attached image"
+                                    className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--red)] hover:bg-red-500/10 transition"
+                                >
+                                    <X size={13} />
+                                </button>
+                            </div>
                         </div>
                     )}
 
                     <textarea
+                        ref={textareaRef}
                         value={input}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder={imageBase64 ? "Ask anything about this image..." : "Type / for commands or ask anything..."}
+                        placeholder={
+                            imageBase64
+                                ? "Ask a question about this image..."
+                                : "Ask about stockouts, customer dues, sales trends — or type / for commands"
+                        }
                         rows={1}
                         disabled={isStreaming}
-                        className="w-full pl-12 pr-4 py-3.5 rounded-[var(--radius-lg)] bg-[var(--bg-card)] border border-[var(--border)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none transition resize-none text-sm disabled:opacity-50 shadow-sm"
-                        style={{ maxHeight: 150 }}
+                        aria-label="Message DistroAI Copilot"
+                        className="w-full px-4 pt-3.5 pb-2 bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none text-sm leading-relaxed disabled:opacity-50"
+                        style={{ maxHeight: 160 }}
                     />
 
-                    {/* Command Palette Dropdown */}
-                    {showPalette && filteredCommands.length > 0 && (
-                        <div ref={paletteRef} className="absolute left-0 bottom-full mb-2 w-full max-w-lg bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[var(--radius-lg)] shadow-2xl overflow-hidden z-50 animate-in slide-in-from-bottom-2 duration-150">
-                            <div className="px-3 py-2 border-b border-[var(--border)] flex items-center gap-2">
-                                <Command size={14} className="text-[var(--text-muted)]" />
-                                <span className="text-xs text-[var(--text-muted)]">Commands</span>
-                                <span className="ml-auto text-[10px] text-[var(--text-muted)] flex items-center gap-2">
-                                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-secondary)] border border-[var(--border)] text-[10px]">↑↓</kbd>
-                                    navigate
-                                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-secondary)] border border-[var(--border)] text-[10px]">↵</kbd>
-                                    select
-                                </span>
-                            </div>
-                            <div className="max-h-64 overflow-y-auto py-1">
-                                {filteredCommands.map((cmd, i) => {
-                                    const Icon = cmd.icon;
-                                    return (
-                                        <button
-                                            key={cmd.command}
-                                            onClick={() => {
-                                                setShowPalette(false);
-                                                onInputChange('');
-                                                onSend(cmd.prompt);
-                                            }}
-                                            className={`w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm transition ${i === paletteIndex ? 'bg-blue-500/10 text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'}`}
-                                        >
-                                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${i === paletteIndex ? 'bg-blue-500/20' : 'bg-[var(--bg-secondary)]'}`}>
-                                                <Icon size={16} className={i === paletteIndex ? 'text-blue-500' : 'text-[var(--text-muted)]'} />
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="font-medium text-xs">
-                                                    <span className="text-blue-500 font-mono">{cmd.command}</span>
-                                                    <span className="ml-2 text-[var(--text-muted)]">{cmd.label}</span>
-                                                </div>
-                                                <p className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">{cmd.description}</p>
-                                            </div>
-                                            <ChevronRight size={14} className={`shrink-0 ${i === paletteIndex ? 'text-blue-500' : 'text-[var(--text-muted)]/50'}`} />
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                    {/* Integrated Composer Toolbar */}
+                    <div className="flex items-center justify-between gap-2 px-2.5 pb-2.5 pt-1">
+                        <div className="flex items-center gap-1">
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={isStreaming}
+                                aria-label="Upload image"
+                                title="Upload invoice or shelf photo"
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                                    imageBase64
+                                        ? "bg-blue-600/10 text-blue-600 dark:text-blue-400"
+                                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                                }`}
+                            >
+                                <ImagePlus size={15} />
+                                <span className="hidden sm:inline">Image</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={onShowScanner}
+                                disabled={isStreaming}
+                                aria-label="Open AR shelf scanner"
+                                title="Offline AR shelf scanner"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition"
+                            >
+                                <ScanLine size={15} />
+                                <span className="hidden sm:inline">Scan</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={toggleSlashPalette}
+                                disabled={isStreaming}
+                                aria-label="Browse slash commands"
+                                title="Quick slash commands"
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                                    showPalette
+                                        ? "bg-blue-600/10 text-blue-600 dark:text-blue-400"
+                                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                                }`}
+                            >
+                                <Slash size={14} />
+                                <span className="hidden sm:inline">Commands</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={onToggleRecording}
+                                disabled={isStreaming && !isRecording}
+                                aria-label={isRecording ? "Stop voice recording" : "Start voice query"}
+                                title={isRecording ? "Stop recording" : "Voice query (Hindi / English)"}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                                    isRecording
+                                        ? "bg-red-500 text-white"
+                                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                                }`}
+                            >
+                                {isRecording ? <Square size={14} fill="currentColor" /> : <Mic size={15} />}
+                                <span className="hidden sm:inline">{isRecording ? "Stop" : "Voice"}</span>
+                            </button>
                         </div>
-                    )}
 
-                    {/* Attachment Menu Toggle */}
-                    <div className="absolute left-2.5 bottom-2 z-40" ref={attachMenuRef}>
-                        <button
-                            onClick={() => setShowAttachMenu(!showAttachMenu)}
-                            disabled={isStreaming}
-                            className={`p-2 rounded-md transition ${showAttachMenu || imageBase64 ? 'text-blue-500 bg-blue-500/10' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'}`}
-                            title="Add Attachment"
-                        >
-                            <Plus size={18} className={`transition-transform duration-200 ${showAttachMenu ? 'rotate-45' : ''}`} />
-                        </button>
-
-                        {showAttachMenu && (
-                            <div className="absolute left-0 bottom-full mb-2 bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[var(--radius-md)] shadow-2xl p-1.5 flex flex-col gap-1 w-40 animate-in slide-in-from-bottom-2 z-50">
-                                <button onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }} className="flex items-center gap-3 px-2.5 py-2 text-sm rounded-md hover:bg-[var(--bg-secondary)] text-[var(--text-primary)] transition text-left">
-                                    <ImagePlus size={16} className="text-blue-500 shrink-0" /> <span className="truncate">Upload Image</span>
-                                </button>
-                                <button onClick={() => { setShowAttachMenu(false); onShowScanner(); }} className="md:hidden flex items-center gap-3 px-2.5 py-2 text-sm rounded-md hover:bg-[var(--bg-secondary)] text-[var(--text-primary)] transition text-left">
-                                    <ScanLine size={16} className="text-blue-500 shrink-0" /> <span className="truncate">AR Scanner</span>
-                                </button>
-                            </div>
-                        )}
+                        <div className="flex items-center gap-3">
+                            <span className="hidden md:inline text-[11px] text-[var(--text-muted)]">
+                                Enter to send
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => onSend(input)}
+                                disabled={!canSend}
+                                aria-label="Send message"
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-600 text-white hover:bg-blue-700 active:scale-[0.97] transition disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                            >
+                                <ArrowUp size={16} strokeWidth={2.25} />
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onImageSelect} />
-
-                <button
-                    onClick={onShowScanner}
-                    disabled={isStreaming}
-                    className="hidden md:flex p-3.5 rounded-[var(--radius-lg)] transition text-blue-500 bg-[var(--bg-card)] border border-[var(--border)] hover:bg-blue-500/10 hover:border-blue-500/30 shadow-sm shrink-0"
-                    title="Offline AR Scanner"
-                >
-                    <ScanLine size={18} />
-                </button>
-
-                <button
-                    onClick={onToggleRecording}
-                    disabled={isStreaming && !isRecording}
-                    className={`p-3.5 rounded-[var(--radius-lg)] transition shadow-sm shrink-0 ${isRecording ? "bg-red-500 text-white animate-pulse" : "bg-[var(--bg-card)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`}
-                    title={isRecording ? "Stop recording" : "Voice query"}
-                >
-                    {isRecording ? <Square size={18} fill="currentColor" className="opacity-90" /> : <Mic size={18} />}
-                </button>
-
-                <button
-                    onClick={() => onSend(input)}
-                    disabled={(!input.trim() && !imageBase64) || isStreaming}
-                    className="p-3.5 rounded-[var(--radius-lg)] bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0 flex items-center justify-center min-w-[3rem]"
-                >
-                    <Send size={18} className={input.trim() || imageBase64 ? "translate-x-0.5 -translate-y-0.5 transition-transform" : ""} />
-                </button>
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={onImageSelect}
+                />
             </div>
         </div>
     );

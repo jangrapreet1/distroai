@@ -579,6 +579,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     const [showDispatch, setShowDispatch] = useState(false);
     const [showReturn, setShowReturn] = useState(false);
     const [showMarkPaid, setShowMarkPaid] = useState(false);
+    const [cancelConfirmMessage, setCancelConfirmMessage] = useState<string | null>(null);
 
     if (isLoading) return <div className="space-y-4">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-20 rounded-[var(--radius-md)]" />)}</div>;
     if (!order) return <div className="text-center py-20"><p className="text-[var(--text-muted)]">Order not found</p></div>;
@@ -638,7 +639,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                             <button onClick={() => orderAction.mutate({ id, action: "confirm" })} className="flex items-center gap-1.5 px-4 py-2 text-sm rounded-[var(--radius-md)] bg-[var(--gold)] text-[var(--bg-primary)] font-semibold hover:bg-[var(--gold-light)] transition">
                                 <CheckCircle size={14} /> Confirm Order
                             </button>
-                            <button onClick={() => { if (window.confirm("Cancel this draft order?")) orderAction.mutate({ id, action: "cancel" }); }} className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--red)] hover:bg-[var(--red)]/10 transition">
+                            <button onClick={() => setCancelConfirmMessage("Cancel this draft order?")} className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--red)] hover:bg-[var(--red)]/10 transition">
                                 <XCircle size={14} /> Cancel
                             </button>
                         </>
@@ -652,7 +653,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                             <button onClick={() => setShowDispatch(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--gold)] text-[var(--gold)] hover:bg-[var(--gold)]/10 font-semibold transition">
                                 <Truck size={14} /> Dispatch Batch
                             </button>
-                            <button onClick={() => { if (window.confirm("Cancel this confirmed order and release reserved stock?")) orderAction.mutate({ id, action: "cancel" }); }} className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--red)] hover:bg-[var(--red)]/10 transition">
+                            <button onClick={() => setCancelConfirmMessage("Cancel this confirmed order and release reserved stock?")} className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--red)] hover:bg-[var(--red)]/10 transition">
                                 <XCircle size={14} /> Cancel
                             </button>
                         </>
@@ -663,7 +664,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                             <button onClick={() => setShowDispatch(true)} className="flex items-center gap-1.5 px-4 py-2 text-sm rounded-[var(--radius-md)] bg-[var(--gold)] text-[var(--bg-primary)] font-semibold hover:bg-[var(--gold-light)] transition">
                                 <Truck size={14} /> Dispatch Items
                             </button>
-                            <button onClick={() => { if (window.confirm("Cancel this order?")) orderAction.mutate({ id, action: "cancel" }); }} className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--red)] hover:bg-[var(--red)]/10 transition">
+                            <button onClick={() => setCancelConfirmMessage("Cancel this order?")} className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--red)] hover:bg-[var(--red)]/10 transition">
                                 <XCircle size={14} /> Cancel
                             </button>
                         </>
@@ -998,6 +999,34 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                     queryClient.invalidateQueries({ queryKey: ["customers"] });
                 }}
             />
+
+            {cancelConfirmMessage && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setCancelConfirmMessage(null)}>
+                    <div className="w-full max-w-md bg-[var(--bg-primary)] border border-[var(--border)] rounded-[var(--radius-lg)] p-6 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+                        <h3 className="text-base font-bold text-[var(--text-primary)]">Confirm Order Cancellation</h3>
+                        <p className="text-sm text-[var(--text-secondary)]">{cancelConfirmMessage}</p>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setCancelConfirmMessage(null)}
+                                className="px-4 py-2 text-sm rounded-[var(--radius-md)] border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] transition"
+                            >
+                                Keep Order
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCancelConfirmMessage(null);
+                                    orderAction.mutate({ id, action: "cancel" });
+                                }}
+                                className="px-4 py-2 text-sm font-semibold rounded-[var(--radius-md)] bg-[var(--red)] text-white hover:opacity-90 transition"
+                            >
+                                Cancel Order
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

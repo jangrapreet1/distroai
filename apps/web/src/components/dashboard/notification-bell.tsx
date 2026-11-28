@@ -50,7 +50,7 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
 
     return (
         <div className="relative" ref={notifRef}>
-            <button onClick={() => setNotifOpen(!notifOpen)} className="relative text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition">
+            <button type="button" aria-label="Notifications" onClick={() => setNotifOpen(!notifOpen)} className="relative text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition">
                 <Bell size={18} />
                 {unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[var(--red)] text-[9px] flex items-center justify-center text-white font-bold">{unreadCount}</span>

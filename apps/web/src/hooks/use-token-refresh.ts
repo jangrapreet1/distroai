@@ -46,10 +46,11 @@ export function useTokenRefresh() {
 
                 // Keep the middleware cookie alive
                 document.cookie = `accessToken=${newAccess};path=/;max-age=2592000;SameSite=Lax`;
-            } catch (err: any) {
+            } catch (err: unknown) {
                 // Only log out if the refresh token was explicitly rejected as invalid/expired (401/403)
                 // Do NOT log out on network disconnects, server reboots, or 429 limits
-                if (err?.response?.status === 401 || err?.response?.status === 403) {
+                const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+                if (status === 401 || status === 403) {
                     logout();
                     document.cookie =
                         "accessToken=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT";

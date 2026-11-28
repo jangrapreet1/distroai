@@ -11,21 +11,26 @@ import { useTheme } from "@/contexts/ThemeProvider";
 export function LandingNavbar() {
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [mounted, setMounted] = useState(false);
     const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
     const user = useAuthStore((s) => s.user);
     const { theme, toggleTheme } = useTheme();
+    const showAuthenticated = mounted && isAuthenticated && Boolean(user);
+    const activeTheme = mounted ? theme : "dark";
 
     useEffect(() => {
+        setMounted(true);
         const handleScroll = () => {
             setScrolled(window.scrollY > 25);
         };
+        handleScroll();
         window.addEventListener("scroll", handleScroll);
         return () => window.removeEventListener("scroll", handleScroll);
     }, []);
 
     const navLinks = [
         { label: "Features", href: "#features" },
-        { label: "WhatsApp AI", href: "#whatsapp-ai" },
+        { label: "WhatsApp AI", href: "#interactive-demo" },
         { label: "Tally Bridge", href: "#tally-bridge" },
         { label: "ROI Calculator", href: "#roi-calculator" },
         { label: "Pricing", href: "#pricing" },
@@ -79,10 +84,10 @@ export function LandingNavbar() {
                         aria-label="Toggle Theme"
                         className="p-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition shadow-2xs"
                     >
-                        {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+                        {activeTheme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
                     </motion.button>
 
-                    {isAuthenticated && user ? (
+                    {showAuthenticated ? (
                         <motion.div whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }}>
                             <Link
                                 href="/dashboard"
@@ -120,10 +125,11 @@ export function LandingNavbar() {
                         aria-label="Toggle Theme"
                         className="p-2 rounded-lg border border-[var(--border)] text-[var(--text-secondary)]"
                     >
-                        {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+                        {activeTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
                     </button>
                     <button
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                        aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
                         className="p-2 rounded-lg border border-[var(--border)] text-[var(--text-primary)] focus:outline-none"
                     >
                         {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -132,7 +138,7 @@ export function LandingNavbar() {
             </div>
 
             {/* Mobile Drawer */}
-            <AnimatePresence>
+            <AnimatePresence initial={false}>
                 {mobileMenuOpen && (
                     <motion.div
                         initial={{ opacity: 0, height: 0 }}
@@ -154,7 +160,7 @@ export function LandingNavbar() {
                             ))}
                         </div>
                         <div className="pt-4 border-t border-white/[0.08] space-y-2">
-                            {isAuthenticated && user ? (
+                            {showAuthenticated ? (
                                 <Link
                                     href="/dashboard"
                                     onClick={() => setMobileMenuOpen(false)}

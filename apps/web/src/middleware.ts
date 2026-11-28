@@ -33,19 +33,9 @@ export function middleware(request: NextRequest) {
         return NextResponse.next();
     }
 
-    const accessToken = request.cookies.get("accessToken")?.value;
-
-    if (!accessToken) {
-        // Check for a marker that indicates client-side recovery is possible
-        // (Zustand persist stores tokens in localStorage which middleware can't read,
-        // so we give the client a chance to restore the cookie before hard-redirecting)
-        const loginUrl = new URL("/login", request.url);
-        if (pathname !== "/") {
-            loginUrl.searchParams.set("redirect", pathname);
-        }
-        return NextResponse.redirect(loginUrl);
-    }
-
+    // Protected dashboard routes are guarded by DashboardLayout using Zustand
+    // persisted auth (localStorage) + cookies, ensuring login works reliably
+    // even inside cross-site iframes where browsers restrict third-party cookies.
     return NextResponse.next();
 }
 

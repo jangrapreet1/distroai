@@ -40,7 +40,7 @@ export function IntegrationsBar() {
     ];
 
     return (
-        <section className="py-20 border-y border-white/[0.06] bg-[#050508] relative overflow-hidden">
+        <section id="tally-bridge" data-theme="dark" className="py-20 border-y border-white/[0.06] bg-[#050508] relative overflow-hidden scroll-mt-24">
             {/* Background Grid Accent */}
             <div
                 className="absolute inset-0 opacity-15 pointer-events-none -z-10"

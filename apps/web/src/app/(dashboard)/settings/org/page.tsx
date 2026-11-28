@@ -40,6 +40,11 @@ function GeneralTab() {
 
     const [form, setForm] = useState<Record<string, string>>({});
     const [gstinMessage, setGstinMessage] = useState("");
+    const [origin, setOrigin] = useState("");
+
+    useEffect(() => {
+        setOrigin(window.location.origin);
+    }, []);
 
     // Detect GSTIN changes for Smart Auto-fill (State & PAN)
     useEffect(() => {
@@ -138,8 +143,8 @@ function GeneralTab() {
                 <div className="pt-2 border-t border-[var(--border)] mt-4 mb-4">
                     <h3 className="text-sm font-medium mb-3">B2B Portal Storefront Link</h3>
                     <div className="flex gap-2">
-                        <input type="text" readOnly value={`${typeof window !== 'undefined' ? window.location.origin : ''}/p/${org.id}`} className="flex-1 px-4 py-2.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-sm focus:outline-none cursor-text" onClick={(e) => (e.target as HTMLInputElement).select()} />
-                        <button onClick={() => { navigator.clipboard.writeText(`${typeof window !== 'undefined' ? window.location.origin : ''}/p/${org.id}`); toast.success("Copied link", { icon: "🔗" }); }} className="shrink-0 px-4 py-2.5 rounded-[var(--radius-md)] bg-[var(--gold)]/10 text-[var(--gold)] font-medium text-sm hover:bg-[var(--gold)]/20 transition">Copy</button>
+                        <input type="text" readOnly value={`${origin}/p/${org.id}`} className="flex-1 px-4 py-2.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-sm focus:outline-none cursor-text" onClick={(e) => (e.target as HTMLInputElement).select()} />
+                        <button onClick={() => { navigator.clipboard.writeText(`${origin}/p/${org.id}`); toast.success("Copied link", { icon: "🔗" }); }} className="shrink-0 px-4 py-2.5 rounded-[var(--radius-md)] bg-[var(--gold)]/10 text-[var(--gold)] font-medium text-sm hover:bg-[var(--gold)]/20 transition">Copy</button>
                     </div>
                     <p className="text-xs text-[var(--text-muted)] mt-2">Share this link with your customers so they can view your catalog and place orders directly.</p>
                 </div>

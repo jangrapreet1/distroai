@@ -8,13 +8,18 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y python3 make g++ openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.1.0 --activate
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY package.json pnpm-workspace.yaml turbo.json ./
+COPY pnpm-lock.yaml* ./
 COPY packages/ ./packages/
 COPY apps/ ./apps/
 
 RUN pnpm config set fetch-retries 5 && \
     pnpm config set fetch-retry-maxtimeout 120000 && \
-    pnpm install --filter web... --frozen-lockfile
+    if [ -f pnpm-lock.yaml ]; then \
+      pnpm install --filter web... --frozen-lockfile; \
+    else \
+      pnpm install --filter web... --no-frozen-lockfile; \
+    fi
 
 # Next.js standalone output mode
 ARG API_INTERNAL_URL

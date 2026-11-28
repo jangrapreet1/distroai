@@ -32,7 +32,9 @@ function LoginForm() {
         if (isAuthenticated) {
             const token = useAuthStore.getState().accessToken;
             if (token && typeof document !== "undefined" && !document.cookie.includes('accessToken=')) {
-                document.cookie = `accessToken=${token};path=/;max-age=2592000;SameSite=Lax`;
+                const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+                const attrs = isHttps ? "path=/;max-age=2592000;SameSite=None;Secure;Partitioned" : "path=/;max-age=2592000;SameSite=Lax";
+                document.cookie = `accessToken=${token};${attrs}`;
             }
             const preferred = (typeof window !== "undefined" && localStorage.getItem('distroai_default_home')) || '/dashboard';
             const redirectTo = searchParams?.get('redirect') || preferred;
@@ -52,10 +54,16 @@ function LoginForm() {
     const {
         register,
         handleSubmit,
+        setValue,
         formState: { errors },
     } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
 
     const onSubmit = (data: LoginForm) => login(data);
+
+    const fillDemoCredentials = () => {
+        setValue("email", "demo@distroai.in", { shouldValidate: true });
+        setValue("password", "Password123!", { shouldValidate: true });
+    };
 
     return (
         <div className="flex-1 flex items-center justify-center px-6 py-12 relative">
@@ -152,7 +160,23 @@ function LoginForm() {
                     </a>
                 </form>
 
-                <p className="text-center text-sm text-slate-500 dark:text-zinc-400 mt-6">
+                <div className="mt-6 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/60 p-3.5 flex items-center justify-between gap-3">
+                    <div className="text-xs space-y-0.5 min-w-0">
+                        <p className="font-semibold text-slate-700 dark:text-zinc-200">Demo Account</p>
+                        <p className="text-slate-500 dark:text-zinc-400 truncate">
+                            demo@distroai.in &middot; Password123!
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={fillDemoCredentials}
+                        className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-600/20 hover:bg-blue-600/20 transition"
+                    >
+                        Use Demo
+                    </button>
+                </div>
+
+                <p className="text-center text-sm text-slate-500 dark:text-zinc-400 mt-5">
                     Don&apos;t have an account?{" "}
                     <Link href="/register" className="text-blue-600 dark:text-blue-400 hover:underline font-semibold">
                         Start free trial

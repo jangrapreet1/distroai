@@ -41,9 +41,10 @@ export default function OrderDetailPage({
 
     const reorderMutation = useMutation({
         mutationFn: () => portalApi.get(`/api/v1/portal/${orgId}/reorder/${orderId}`, auth.token),
-        onSuccess: (items: any[]) => {
-            items.forEach((item) => {
-                for (let i = 0; i < item.quantity; i++) {
+        onSuccess: (items: any) => {
+            const list = Array.isArray(items) ? items : (Array.isArray(items?.items) ? items.items : []);
+            list.forEach((item: any) => {
+                for (let i = 0; i < (item.quantity || 1); i++) {
                     cart.addItem({
                         id: item.productId, name: item.name, price: item.price,
                         originalPrice: item.originalPrice, imageUrl: item.imageUrl,
@@ -68,7 +69,8 @@ export default function OrderDetailPage({
     if (isLoading) return <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" /></div>;
     if (!order) return <div className="text-center py-16 text-zinc-500">Order not found</div>;
 
-    const currentStatusIndex = STATUS_ORDER.indexOf(order.status);
+    const currentStatusIndex = Math.max(0, STATUS_ORDER.indexOf(order.status));
+    const orderItems = Array.isArray(order.items) ? order.items : [];
 
     return (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
@@ -145,29 +147,32 @@ export default function OrderDetailPage({
             <div className="bg-[#111] border border-[#222] rounded-xl overflow-hidden mb-6">
                 <div className="p-4 border-b border-[#222]">
                     <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <Package className="w-4 h-4 text-[var(--gold)]" /> Items ({order.items.length})
+                        <Package className="w-4 h-4 text-[var(--gold)]" /> Items ({orderItems.length})
                     </h3>
                 </div>
                 <div className="divide-y divide-[#222]">
-                    {order.items.map((item: any) => (
+                    {orderItems.map((item: any) => {
+                        const prodName = item.product?.name ?? item.productName ?? "Product";
+                        return (
                         <div key={item.id} className="flex items-center gap-4 p-4">
                             <div className="w-12 h-12 bg-[#0a0a0a] rounded-lg border border-[#222] p-1 flex items-center justify-center shrink-0">
-                                {item.product.imageUrl ? (
+                                {item.product?.imageUrl ? (
                                     <img src={item.product.imageUrl} className="max-w-full max-h-full object-contain" alt="" />
                                 ) : (
-                                    <span className="text-zinc-600 font-bold text-xs">{item.product.name.charAt(0)}</span>
+                                    <span className="text-zinc-600 font-bold text-xs">{prodName.charAt(0)}</span>
                                 )}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-zinc-200 truncate">{item.product.name}</p>
-                                <p className="text-xs text-zinc-500">{item.product.category} · {item.product.unit}</p>
+                                <p className="text-sm font-medium text-zinc-200 truncate">{prodName}</p>
+                                <p className="text-xs text-zinc-500">{item.product?.category ?? "General"} · {item.product?.unit ?? "PCS"}</p>
                             </div>
                             <div className="text-right shrink-0">
-                                <p className="text-sm font-mono text-white">₹{(item.totalAmount ?? 0).toLocaleString("en-IN")}</p>
-                                <p className="text-xs text-zinc-500">{item.quantity} × ₹{(item.price ?? 0).toLocaleString("en-IN")}</p>
+                                <p className="text-sm font-mono text-white">₹{(item.totalAmount ?? item.total ?? 0).toLocaleString("en-IN")}</p>
+                                <p className="text-xs text-zinc-500">{item.quantity} × ₹{(item.price ?? item.unitPrice ?? 0).toLocaleString("en-IN")}</p>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 {/* Total */}

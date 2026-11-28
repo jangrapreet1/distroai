@@ -50,11 +50,15 @@ $DOCKER_COMPOSE -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d
 echo "⏳ Waiting 15 seconds for database and API startup..."
 sleep 15
 
-# Run Prisma schema push / migration inside running api container
+# Run safe Prisma migrations inside running api container (never use --accept-data-loss in production)
 echo "📊 Running database migrations..."
-docker exec distroai_api npx prisma db push --schema=./packages/db/prisma/schema.prisma --accept-data-loss 2>/dev/null || \
-docker exec distroai_api npx prisma migrate deploy --schema=./packages/db/prisma/schema.prisma 2>/dev/null || \
-echo "ℹ️  Prisma migration check finished."
+if ! docker exec distroai_api npx prisma migrate deploy --schema=./packages/db/prisma/schema.prisma; then
+    echo "⚠️  prisma migrate deploy returned non-zero; attempting safe schema sync without data loss..."
+    docker exec distroai_api npx prisma db push --schema=./packages/db/prisma/schema.prisma || {
+        echo "❌ Database migration failed. Check API logs before serving traffic."
+        exit 1
+    }
+fi
 
 # Prune dangling intermediate build images
 echo "🧹 Pruning dangling build images..."

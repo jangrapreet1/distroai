@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
     Plus,
@@ -20,11 +20,30 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { useOrders, useOrderAction, useBulkOrderAction } from "@/hooks/api-hooks";
+import type { OrderRecord } from "@distroai/types";
+import { useOrders, useBulkOrderAction } from "@/hooks/api-hooks";
 import { formatDate, buildWhatsAppInvoiceLink, formatINR, exportToCSV } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { ExcelImportModal } from "@/components/excel-import-modal";
 import { MarkPaidModal, type OrderToPay } from "@/components/modals/MarkPaidModal";
+
+interface OrderListItem extends Omit<OrderRecord, "customer"> {
+    customer?: {
+        id?: string;
+        name?: string;
+        phone?: string;
+        whatsappNumber?: string;
+        altPhone?: string;
+        gstin?: string;
+        city?: string;
+    } | null;
+    invoiceId?: string;
+    balanceAmount?: number | null;
+    invoice?: {
+        balanceAmount?: number | null;
+    } | null;
+    [key: string]: unknown;
+}
 
 // ─── PIPELINE STAGE CONFIGURATION ───────────────────────────
 export type PipelineStage = "all" | "action_needed" | "in_transit" | "settled";
@@ -169,7 +188,7 @@ function StatusBadge({ status }: { status: string }) {
     );
 }
 
-function PaymentBadge({ order }: { order: any }) {
+function PaymentBadge({ order }: { order: OrderListItem }) {
     if (order.status === "RETURNED") {
         return (
             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide uppercase border bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border-zinc-500/20">
@@ -262,14 +281,11 @@ export default function OrdersPage() {
     const [ordersToPay, setOrdersToPay] = useState<OrderToPay[]>([]);
 
     // Persistent row density toggle ("default" 44px vs "compact" 32px)
-    const [density, setDensity] = useState<"default" | "compact">("default");
-
-    useEffect(() => {
+    const [density, setDensity] = useState<"default" | "compact">(() => {
+        if (typeof window === "undefined") return "default";
         const saved = localStorage.getItem("distroai_orders_density");
-        if (saved === "compact" || saved === "default") {
-            setDensity(saved);
-        }
-    }, []);
+        return saved === "compact" ? "compact" : "default";
+    });
 
     const handleDensityChange = (newDensity: "default" | "compact") => {
         setDensity(newDensity);
@@ -316,18 +332,17 @@ export default function OrdersPage() {
     const { data, isLoading } = useOrders(queryFilters);
 
     // Filter displayed orders for multi-status stage presets
-    const rawOrders = data?.data ?? [];
+    const rawOrders: OrderListItem[] = Array.isArray(data?.data) ? (data.data as OrderListItem[]) : [];
     const meta = data?.meta ?? { total: 0, pages: 0 };
 
-    const orders = useMemo(() => {
-        if (!Array.isArray(rawOrders)) return [];
+    const orders = useMemo<OrderListItem[]>(() => {
         // If an explicit status or source is queried via backend, rawOrders is already filtered
         if (currentChipDef.status || currentChipDef.source) {
             return rawOrders;
         }
         // If a broad stage filter like "All Action Needed" is active, filter client-side
         if (currentStageDef.stageStatuses && currentStageDef.stageStatuses.length > 0) {
-            return rawOrders.filter((o: any) => currentStageDef.stageStatuses?.includes(o.status));
+            return rawOrders.filter((o) => currentStageDef.stageStatuses?.includes(o.status));
         }
         return rawOrders;
     }, [rawOrders, currentChipDef, currentStageDef]);
@@ -349,8 +364,8 @@ export default function OrdersPage() {
 
     const handleBulkMarkPaid = () => {
         const toPay: OrderToPay[] = selectedOrders
-            .map((id) => (orders as any[]).find((o: any) => o.id === id))
-            .filter((order): order is any => {
+            .map((id) => orders.find((o) => o.id === id))
+            .filter((order): order is OrderListItem => {
                 if (!order) return false;
                 if (order.status === "CANCELLED" || order.status === "RETURNED") return false;
                 const invBalance = order.invoice?.balanceAmount;
@@ -361,7 +376,7 @@ export default function OrdersPage() {
             .map((order) => ({
                 id: order.id,
                 orderNumber: order.orderNumber,
-                customerName: (order.customer as any)?.name ?? "Customer",
+                customerName: order.customer?.name ?? "Customer",
                 netAmount: Number(order.netAmount) || 0,
                 paidAmount: Number(order.paidAmount) || 0,
                 balanceAmount: Number(order.balanceAmount) || 0,
@@ -380,11 +395,11 @@ export default function OrdersPage() {
         setShowMarkPaidModal(true);
     };
 
-    const handleSingleMarkPaid = (order: any) => {
+    const handleSingleMarkPaid = (order: OrderListItem) => {
         const single: OrderToPay = {
             id: order.id,
             orderNumber: order.orderNumber,
-            customerName: (order.customer as any)?.name ?? "Customer",
+            customerName: order.customer?.name ?? "Customer",
             netAmount: Number(order.netAmount) || 0,
             paidAmount: Number(order.paidAmount) || 0,
             balanceAmount: Number(order.balanceAmount) || 0,
@@ -406,17 +421,17 @@ export default function OrdersPage() {
     const canDispatch =
         selectedOrders.length > 0 &&
         selectedOrders.every((id) => {
-            const order = Array.isArray(orders) ? orders.find((o: any) => o.id === id) : null;
+            const order = orders.find((o) => o.id === id);
             return (
-                order &&
+                Boolean(order) &&
                 !["DISPATCHED", "DELIVERED", "CANCELLED", "RETURNED"].includes(
-                    order.status as string
+                    order?.status ?? ""
                 )
             );
         });
 
     const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.checked) setSelectedOrders(orders.map((o: any) => o.id as string));
+        if (e.target.checked) setSelectedOrders(orders.map((o) => o.id));
         else setSelectedOrders([]);
     };
 
@@ -467,7 +482,7 @@ export default function OrdersPage() {
             </div>
 
             {/* ─── 4-STAGE ACTIONABLE PIPELINE TABS ───────────────── */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 rounded-xl p-1.5 shadow-xs">
+            <div className="bg-white dark:bg-[#111214] border border-slate-200/80 dark:border-zinc-800 rounded-xl p-1.5">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                     {PIPELINE_STAGES.map((s) => {
                         const Icon = s.icon;
@@ -478,14 +493,14 @@ export default function OrdersPage() {
                                 onClick={() => handleStageChange(s.id)}
                                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all text-left ${
                                     isActive
-                                        ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 shadow-xs"
-                                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 border border-transparent"
+                                        ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60"
+                                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 border border-transparent"
                                 }`}
                             >
-                                <Icon size={15} className={isActive ? "text-blue-600 dark:text-blue-400" : "text-zinc-400"} />
+                                <Icon size={15} className={isActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"} />
                                 <div className="truncate">
                                     <div className="font-semibold leading-tight">{s.label}</div>
-                                    <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate hidden sm:block">
+                                    <div className="text-[10px] text-slate-400 dark:text-zinc-500 truncate hidden sm:block">
                                         {s.description}
                                     </div>
                                 </div>
@@ -495,9 +510,9 @@ export default function OrdersPage() {
                 </div>
 
                 {/* Sub-Filter Chips for Current Stage */}
-                <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800/60 overflow-x-auto no-scrollbar">
-                    <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 pl-1 pr-1.5 shrink-0 flex items-center gap-1">
-                        Filters:
+                <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-slate-100 dark:border-zinc-800/70 overflow-x-auto no-scrollbar">
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-zinc-500 pl-1 pr-1.5 shrink-0 flex items-center gap-1">
+                        View:
                     </span>
                     {currentStageDef.chips.map((chip) => {
                         const isChipActive = activeChip === chip.id;
@@ -505,10 +520,10 @@ export default function OrdersPage() {
                             <button
                                 key={chip.id}
                                 onClick={() => handleChipChange(chip.id)}
-                                className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
+                                className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                                     isChipActive
-                                        ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs"
-                                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700 hover:text-zinc-900 dark:hover:text-zinc-200"
+                                        ? "bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
+                                        : "bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200"
                                 }`}
                             >
                                 {chip.label}
@@ -589,7 +604,7 @@ export default function OrdersPage() {
                         </Link>
                     </div>
                 ) : (
-                    orders.map((order: any) => {
+                    orders.map((order) => {
                         const net = Number(order.netAmount) || 0;
                         const custPhone =
                             order.customer?.whatsappNumber ||
@@ -671,7 +686,7 @@ export default function OrdersPage() {
             </div>
 
             {/* ─── DESKTOP TABLE SYSTEM (md+) ─────────────────────── */}
-            <div className="hidden md:block bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-xs">
+            <div className="hidden md:block bg-white dark:bg-[#111214] border border-slate-200/80 dark:border-zinc-800 rounded-xl overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
@@ -717,7 +732,7 @@ export default function OrdersPage() {
                                     </td>
                                 </tr>
                             ) : (
-                                orders.map((order: any) => {
+                                orders.map((order) => {
                                     const net = Number(order.netAmount) || 0;
                                     const isSelected = selectedOrders.includes(order.id);
                                     const custPhone =
@@ -848,9 +863,9 @@ export default function OrdersPage() {
 
             {/* ─── FLOATING BULK ACTIONS TOOLBAR ──────────────────── */}
             {selectedOrders.length > 0 && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 dark:bg-zinc-950 text-white border border-zinc-800 shadow-2xl rounded-full px-5 py-2.5 flex items-center gap-4 animate-in slide-in-from-bottom-5 fade-in duration-200">
+                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 dark:bg-zinc-950 text-white border border-slate-700 dark:border-zinc-800 shadow-xl rounded-xl px-4 py-2.5 flex items-center gap-3.5 animate-in slide-in-from-bottom-5 fade-in duration-200">
                     <div className="flex items-center gap-2">
-                        <span className="flex items-center justify-center bg-blue-600 text-white w-5 h-5 rounded-full text-[11px] font-bold tabular-nums">
+                        <span className="flex items-center justify-center bg-blue-600 text-white w-5 h-5 rounded-md text-[11px] font-bold tabular-nums">
                             {selectedOrders.length}
                         </span>
                         <span className="text-xs font-medium">Selected</span>
@@ -860,21 +875,21 @@ export default function OrdersPage() {
                         <button
                             onClick={handleBulkDispatch}
                             disabled={!canDispatch || bulkOrder.isPending}
-                            className="text-xs px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-medium transition disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
+                            className="text-xs px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             {bulkOrder.isPending ? "..." : "Dispatch"}
                         </button>
                         <button
                             onClick={handleBulkMarkPaid}
                             disabled={bulkOrder.isPending}
-                            className="text-xs px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition disabled:opacity-40 shadow-xs"
+                            className="text-xs px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition disabled:opacity-40"
                         >
                             {bulkOrder.isPending ? "..." : "Mark Paid"}
                         </button>
                         <button
                             onClick={handleBulkCancel}
                             disabled={bulkOrder.isPending}
-                            className="text-xs px-3 py-1 rounded-full bg-zinc-800 hover:bg-zinc-700 text-rose-400 font-medium transition disabled:opacity-40"
+                            className="text-xs px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-rose-400 font-medium transition disabled:opacity-40"
                         >
                             {bulkOrder.isPending ? "..." : "Cancel"}
                         </button>

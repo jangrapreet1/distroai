@@ -62,7 +62,7 @@ export function FaqSection() {
                 </div>
 
                 {/* FAQ Accordion List */}
-                <div className="space-y-3.5">
+                <div data-theme="dark" className="space-y-3.5">
                     {FAQS.map((faq, idx) => {
                         const isOpen = openIndex === idx;
                         return (
@@ -81,6 +81,7 @@ export function FaqSection() {
                                         {faq.q}
                                     </span>
                                     <motion.div
+                                        initial={false}
                                         animate={{ rotate: isOpen ? 180 : 0 }}
                                         transition={{ duration: 0.2, ease: "easeInOut" }}
                                         className="text-blue-500 shrink-0"

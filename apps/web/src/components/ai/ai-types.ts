@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { ShoppingCart, CreditCard, UserCheck, FileText, Bell } from "lucide-react";
 
 // ── Types ──
@@ -14,8 +15,9 @@ export interface Message {
     originalQuery?: string;
 }
 export interface AskInputSpec { step: string; title: string; options: string[] }
-export interface ChartSpec { type: "bar" | "line" | "pie"; title: string; data: any[] }
-export interface TableSpec { headers: string[]; rows: any[][] }
+export interface ChartDataPoint { name: string; value: number; [key: string]: string | number }
+export interface ChartSpec { type: "bar" | "line" | "pie"; title: string; data: ChartDataPoint[] }
+export interface TableSpec { headers: string[]; rows: Array<Array<string | number | boolean | null>> }
 
 export interface ChatSession {
     id: string;
@@ -28,7 +30,7 @@ export interface SlashCommand {
     command: string;
     label: string;
     description: string;
-    icon: any;
+    icon: LucideIcon;
     prompt: string;
     subCommands?: { command: string; label: string; prompt: string }[];
 }
@@ -87,7 +89,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
 
 
 export const API_BASE = "/api/v1";
-export const COLORS = ["#a855f7", "#f59e0b", "#10b981", "#3b82f6", "#ef4444"];
+export const COLORS = ["#2563eb", "#10b981", "#f59e0b", "#6366f1", "#ef4444"];
 
 // ── Parser ──
 export function parseAIResponse(text: string): { cleanText: string; charts: ChartSpec[]; tables: TableSpec[]; askInputs: AskInputSpec[] } {
@@ -100,7 +102,12 @@ export function parseAIResponse(text: string): { cleanText: string; charts: Char
     const askInputs: AskInputSpec[] = [];
 
     for (const match of text.matchAll(chartRegex)) {
-        try { charts.push({ type: match[1] as any, title: match[2], data: JSON.parse(match[3]) }); } catch { }
+        try {
+            const rawType = match[1];
+            const chartType: ChartSpec["type"] =
+                rawType === "line" || rawType === "pie" ? rawType : "bar";
+            charts.push({ type: chartType, title: match[2], data: JSON.parse(match[3]) as ChartDataPoint[] });
+        } catch { }
     }
     for (const match of text.matchAll(tableRegex)) {
         try { tables.push({ headers: match[1].split(","), rows: JSON.parse(match[2]) }); } catch { }
@@ -120,3 +127,23 @@ export function parseAIResponse(text: string): { cleanText: string; charts: Char
         .trim();
     return { cleanText, charts, tables, askInputs };
 }
+
+export function getLoadingStatusLabel(query?: string): string {
+    const q = (query ?? "").trim().toLowerCase();
+    if (q.startsWith("/order new")) return "Preparing new order workflow...";
+    if (q.startsWith("/order cancel")) return "Loading orders to cancel...";
+    if (q.startsWith("/order")) return "Loading recent orders...";
+    if (q.startsWith("/payment collect")) return "Preparing payment collection...";
+    if (q.startsWith("/payment")) return "Checking pending dues & payments...";
+    if (q.startsWith("/customer")) return "Looking up customer ledger...";
+    if (q.startsWith("/remind")) return "Preparing payment reminders...";
+    if (q.startsWith("/report")) return "Compiling business report...";
+    if (q.includes("stock") || q.includes("inventory") || q.includes("sku")) {
+        return "Checking live inventory...";
+    }
+    if (q.includes("due") || q.includes("defaulter") || q.includes("collection") || q.includes("ledger")) {
+        return "Checking customer receivables...";
+    }
+    return "Thinking...";
+}
+

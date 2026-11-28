@@ -26,6 +26,8 @@ rzp-key.csv*
 *.pdf
 backups/
 *.sql
+.data/
+apps/web/.data/
 
 # Test results & screenshots
 test-results/

@@ -9,33 +9,35 @@ interface ThemeContextValue {
     toggleTheme: () => void;
 }
 
-const ThemeContext = createContext<ThemeContextValue>({ theme: "dark", toggleTheme: () => { } });
+const ThemeContext = createContext<ThemeContextValue>({ theme: "dark", toggleTheme: () => {} });
 
 const STORAGE_KEY = "distroai-theme";
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-    const [theme, setTheme] = useState<Theme>("dark");
+function readInitialTheme(): Theme {
+    if (typeof window === "undefined") return "dark";
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        return stored === "light" ? "light" : "dark";
+    } catch {
+        return "dark";
+    }
+}
 
-    const applyThemeToDOM = (t: Theme) => {
+export function ThemeProvider({ children }: { children: ReactNode }) {
+    const [theme, setTheme] = useState<Theme>(readInitialTheme);
+
+    const applyThemeToDOM = useCallback((t: Theme) => {
         document.documentElement.setAttribute("data-theme", t);
         if (t === "dark") {
             document.documentElement.classList.add("dark");
         } else {
             document.documentElement.classList.remove("dark");
         }
-    };
+    }, []);
 
     useEffect(() => {
-        try {
-            const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
-            const initial = stored === "light" ? "light" : "dark";
-            setTheme(initial);
-            applyThemeToDOM(initial);
-        } catch {
-            // In case localStorage is blocked (e.g. Safari private browsing)
-            applyThemeToDOM("dark");
-        }
-    }, []);
+        applyThemeToDOM(theme);
+    }, [theme, applyThemeToDOM]);
 
     const toggleTheme = useCallback(() => {
         setTheme((prev) => {
@@ -48,7 +50,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             applyThemeToDOM(next);
             return next;
         });
-    }, []);
+    }, [applyThemeToDOM]);
 
     return (
         <ThemeContext.Provider value={{ theme, toggleTheme }}>

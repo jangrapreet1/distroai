@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -82,8 +82,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
+    const userMenuRef = useRef<HTMLDivElement>(null);
     const { theme, toggleTheme } = useTheme();
     const [hydrated, setHydrated] = useState(false);
+
+    useEffect(() => {
+        if (!userMenuOpen) return;
+        const onMouseDown = (e: MouseEvent) => {
+            if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+                setUserMenuOpen(false);
+            }
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setUserMenuOpen(false);
+        };
+        document.addEventListener("mousedown", onMouseDown);
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("mousedown", onMouseDown);
+            document.removeEventListener("keydown", onKeyDown);
+        };
+    }, [userMenuOpen]);
 
     useSyncOfflineData();
 
@@ -104,7 +123,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         if (!hydrated) return;
         const token = useAuthStore.getState().accessToken;
         if (token && typeof document !== "undefined" && !document.cookie.includes('accessToken=')) {
-            document.cookie = `accessToken=${token};path=/;max-age=2592000;SameSite=Lax`;
+            const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+            const attrs = isHttps ? "path=/;max-age=2592000;SameSite=None;Secure;Partitioned" : "path=/;max-age=2592000;SameSite=Lax";
+            document.cookie = `accessToken=${token};${attrs}`;
         }
     }, [hydrated]);
 
@@ -210,7 +231,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
                         <aside className="absolute left-0 top-0 bottom-0 w-72 bg-[var(--bg-secondary)] border-r border-[var(--border)] flex flex-col animate-in slide-in-from-left">
                             <div className="absolute right-3 top-3">
-                                <button onClick={() => setSidebarOpen(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"><X size={20} /></button>
+                                <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Close navigation menu" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"><X size={20} /></button>
                             </div>
                             <SidebarContent {...sidebarProps} onNavClick={() => setSidebarOpen(false)} />
                         </aside>
@@ -222,23 +243,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     {/* Topbar */}
                     <header className="h-14 border-b border-[var(--border)] flex items-center justify-between px-3 sm:px-4 lg:px-6 bg-[var(--bg-secondary)]/80 backdrop-blur-lg sticky top-0 z-30">
                         <div className="flex items-center gap-2.5">
-                            <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-[var(--text-secondary)] p-1.5 rounded-lg hover:bg-[var(--bg-card)] transition">
+                            <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation menu" className="lg:hidden text-[var(--text-secondary)] p-1.5 rounded-lg hover:bg-[var(--bg-card)] transition">
                                 <Menu size={20} />
                             </button>
                             <div className="lg:hidden flex items-center">
-                                <span className="font-bold text-sm sm:text-base text-[var(--text-primary)] capitalize truncate max-w-[160px]">
+                                <span className="font-bold text-sm sm:text-base text-[var(--text-primary)] truncate max-w-[160px]">
                                     {pathname === "/dashboard" || pathname === "/"
                                         ? "Dashboard"
-                                        : pathname.split("/").filter(Boolean)[0]?.replace(/-/g, " ")}
+                                        : pathname === "/ai"
+                                            ? "AI Copilot"
+                                            : pathname.split("/").filter(Boolean)[0]?.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
                                 </span>
                             </div>
-                            <nav className="hidden sm:flex items-center gap-1 text-sm text-[var(--text-muted)]">
+                            <nav className="hidden sm:flex items-center gap-1.5 text-sm text-[var(--text-muted)]">
                                 <Link href="/dashboard" className="hover:text-[var(--text-secondary)] transition">Home</Link>
                                 {pathname !== "/dashboard" && pathname !== "/" && (
                                     <>
                                         <span>/</span>
-                                        <span className="text-[var(--text-primary)] capitalize">
-                                            {pathname.split("/").filter(Boolean)[0]?.replace(/-/g, " ")}
+                                        <span className="text-[var(--text-primary)] font-medium">
+                                            {pathname === "/ai"
+                                                ? "AI Copilot"
+                                                : pathname.split("/").filter(Boolean)[0]?.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
                                         </span>
                                     </>
                                 )}
@@ -261,72 +286,72 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 <Search size={16} />
                             </button>
                             <button
+                                type="button"
                                 onClick={toggleTheme}
                                 className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)] transition"
                                 title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
                             >
                                 {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
                             </button>
                             <NotificationBell notifications={notifications} />
-                            <div className="relative">
+                            <div className="relative" ref={userMenuRef}>
                                 <button
                                     type="button"
-                                    onClick={() => setUserMenuOpen(!userMenuOpen)}
+                                    onClick={() => setUserMenuOpen((v) => !v)}
                                     className="w-8 h-8 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 active:scale-95 transition"
                                     title="Account & Preferences"
                                     aria-label="User Account Menu"
+                                    aria-expanded={userMenuOpen}
                                 >
                                     {(user?.firstName?.[0] || "U").toUpperCase()}
                                 </button>
 
                                 {userMenuOpen && (
-                                    <>
-                                        <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
-                                        <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-[#18181b] border border-slate-200 dark:border-zinc-800 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in slide-in-from-top-2">
-                                            <div className="px-3.5 py-2 border-b border-[var(--border)]">
-                                                <p className="text-xs font-bold text-[var(--text-primary)] truncate">
-                                                    {user?.firstName} {user?.lastName}
-                                                </p>
-                                                <p className="text-[10px] text-[var(--text-muted)] truncate">{user?.email}</p>
-                                                <span className="inline-block mt-1 text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                                                    {user?.role ?? "MEMBER"}
-                                                </span>
-                                            </div>
-
-                                            <div className="py-1">
-                                                <Link
-                                                    href="/settings/preferences"
-                                                    onClick={() => setUserMenuOpen(false)}
-                                                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-blue-600 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors"
-                                                >
-                                                    <SlidersHorizontal size={14} className="text-blue-500" />
-                                                    <span>Preferences & Defaults</span>
-                                                </Link>
-                                                <Link
-                                                    href="/settings/org"
-                                                    onClick={() => setUserMenuOpen(false)}
-                                                    className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors"
-                                                >
-                                                    <Building2 size={14} className="text-[var(--text-muted)]" />
-                                                    <span>Organization Profile</span>
-                                                </Link>
-                                            </div>
-
-                                            <div className="border-t border-[var(--border)] pt-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setUserMenuOpen(false);
-                                                        logout();
-                                                    }}
-                                                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors text-left"
-                                                >
-                                                    <LogOut size={14} />
-                                                    <span>Log out</span>
-                                                </button>
-                                            </div>
+                                    <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-[#18181b] border border-slate-200 dark:border-zinc-800 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in slide-in-from-top-2">
+                                        <div className="px-3.5 py-2 border-b border-[var(--border)]">
+                                            <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                                                {user?.firstName} {user?.lastName}
+                                            </p>
+                                            <p className="text-[10px] text-[var(--text-muted)] truncate">{user?.email}</p>
+                                            <span className="inline-block mt-1 text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                                {user?.role ?? "MEMBER"}
+                                            </span>
                                         </div>
-                                    </>
+
+                                        <div className="py-1">
+                                            <Link
+                                                href="/settings/preferences"
+                                                onClick={() => setUserMenuOpen(false)}
+                                                className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-blue-600 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors"
+                                            >
+                                                <SlidersHorizontal size={14} className="text-blue-500" />
+                                                <span>Preferences & Defaults</span>
+                                            </Link>
+                                            <Link
+                                                href="/settings/org"
+                                                onClick={() => setUserMenuOpen(false)}
+                                                className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors"
+                                            >
+                                                <Building2 size={14} className="text-[var(--text-muted)]" />
+                                                <span>Organization Profile</span>
+                                            </Link>
+                                        </div>
+
+                                        <div className="border-t border-[var(--border)] pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setUserMenuOpen(false);
+                                                    logout();
+                                                }}
+                                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors text-left"
+                                            >
+                                                <LogOut size={14} />
+                                                <span>Log out</span>
+                                            </button>
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                         </div>

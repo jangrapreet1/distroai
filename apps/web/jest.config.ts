@@ -12,7 +12,9 @@ const config = {
     testPathIgnorePatterns: ['<rootDir>/e2e/', '<rootDir>/node_modules/'],
     moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/src/$1',
+        '^@distroai/types$': '<rootDir>/../../packages/types/src/index.ts',
+        '^@distroai/types/(.*)$': '<rootDir>/../../packages/types/src/$1',
     },
-};
+} satisfies Config;
 
 export default createJestConfig(config);

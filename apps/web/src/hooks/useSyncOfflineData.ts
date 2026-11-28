@@ -2,6 +2,16 @@ import { useEffect, useCallback } from 'react';
 import { db, ProductOffline } from '../lib/offline-db';
 import apiClient from '../lib/api-client';
 
+interface SyncProductItem {
+    id: string;
+    sku: string;
+    name: string;
+    brand?: string;
+    mrp: number;
+    sellingPrice: number;
+    inventories?: Array<{ quantity: number; warehouseId: string }>;
+}
+
 export function useSyncOfflineData() {
     const syncProducts = useCallback(async () => {
         try {
@@ -10,12 +20,12 @@ export function useSyncOfflineData() {
             const lastSyncStr = localStorage.getItem('distroai_last_sync_timestamp');
             const lastSync = lastSyncStr ? parseInt(lastSyncStr, 10) : 0;
 
-            const res = await apiClient.get(`/api/v1/sync/products?lastSyncTimestamp=${lastSync}`);
+            const res = await apiClient.get<{ products?: SyncProductItem[]; timestamp?: number }>(`/api/v1/sync/products?lastSyncTimestamp=${lastSync}`);
             const data = res.data;
 
             if (data.products && data.products.length > 0) {
-                const mappedProducts: ProductOffline[] = data.products.map((p: any) => {
-                    const stockInfo = p.inventories?.map((i: any) => `${i.quantity} at ${i.warehouseId}`).join(', ') || 'Out of stock';
+                const mappedProducts: ProductOffline[] = data.products.map((p) => {
+                    const stockInfo = p.inventories?.map((i) => `${i.quantity} at ${i.warehouseId}`).join(', ') || 'Out of stock';
                     return {
                         id: p.id,
                         sku: p.sku,
@@ -34,10 +44,11 @@ export function useSyncOfflineData() {
                 localStorage.setItem('distroai_last_sync_timestamp', data.timestamp.toString());
             }
 
-        } catch (error: any) {
+        } catch (error: unknown) {
             // Silently swallow or warn in dev so network transitions do not pollute browser console
             if (process.env.NODE_ENV === 'development') {
-                console.warn('Offline sync deferred:', error?.message || error);
+                const msg = error instanceof Error ? error.message : String(error);
+                console.warn('Offline sync deferred:', msg);
             }
         }
     }, []);

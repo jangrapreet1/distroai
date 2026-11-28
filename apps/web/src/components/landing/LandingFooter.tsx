@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 
 export function LandingFooter() {
     return (
-        <footer className="relative bg-[#030306] border-t border-white/[0.08] pt-20 pb-12 overflow-hidden">
+        <footer data-theme="dark" className="relative bg-[#030306] border-t border-white/[0.08] pt-20 pb-12 overflow-hidden">
             {/* Background Ambient Glow */}
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[300px] bg-[radial-gradient(ellipse_at_center,rgba(201,168,76,0.15),transparent_70%)] blur-3xl pointer-events-none -z-10" />
 
@@ -105,7 +105,7 @@ export function LandingFooter() {
 
                 {/* Copyright Line */}
                 <div className="pt-8 border-t border-white/[0.04] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
-                    <p>© {new Date().getFullYear()} DistroAI Technologies Private Limited. All rights reserved.</p>
+                    <p suppressHydrationWarning>© {new Date().getFullYear()} DistroAI Technologies Private Limited. All rights reserved.</p>
                     <p className="flex items-center gap-1">
                         Crafted for Indian Traders with <Heart size={12} className="text-rose-500 fill-rose-500" />
                     </p>

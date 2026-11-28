@@ -38,9 +38,10 @@ export default function AccountPage() {
     const reorderMutation = useMutation({
         mutationFn: (orderId: string) =>
             portalApi.get(`/api/v1/portal/${orgId}/reorder/${orderId}`, auth.token),
-        onSuccess: (items: any[]) => {
-            items.forEach((item) => {
-                for (let i = 0; i < item.quantity; i++) {
+        onSuccess: (items: any) => {
+            const list = Array.isArray(items) ? items : (Array.isArray(items?.items) ? items.items : []);
+            list.forEach((item: any) => {
+                for (let i = 0; i < (item.quantity || 1); i++) {
                     cart.addItem({
                         id: item.productId,
                         name: item.name,
@@ -69,8 +70,9 @@ export default function AccountPage() {
         );
     }
 
-    const creditUsedPercent = ledger ? Math.min((ledger.outstandingAmount / Math.max(ledger.creditLimit, 1)) * 100, 100) : 0;
-    const recentOrders = orders?.slice(0, 5) || [];
+    const ordersList = Array.isArray(orders) ? orders : (Array.isArray(orders?.orders) ? orders.orders : (Array.isArray(orders?.items) ? orders.items : []));
+    const creditUsedPercent = ledger ? Math.min(((ledger.outstandingAmount ?? 0) / Math.max(ledger.creditLimit ?? 0, 1)) * 100, 100) : 0;
+    const recentOrders = ordersList.slice(0, 5);
 
     return (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">

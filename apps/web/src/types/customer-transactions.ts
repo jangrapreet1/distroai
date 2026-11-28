@@ -125,8 +125,8 @@ export interface RTKStatementData {
 export interface LedgerAuditChange {
   field: string;
   label: string;
-  oldValue: any;
-  newValue: any;
+  oldValue: unknown;
+  newValue: unknown;
   description: string;
 }
 

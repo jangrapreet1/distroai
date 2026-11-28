@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   compress: true,
+  transpilePackages: ["@distroai/types"],
   experimental: {
     optimizePackageImports: ["lucide-react", "date-fns", "recharts", "@tanstack/react-query", "@tanstack/react-table", "motion"],
   },
@@ -17,10 +18,13 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
+    if (!process.env.API_INTERNAL_URL) {
+      return [];
+    }
     return [
       {
         source: "/api/:path*",
-        destination: `${process.env.API_INTERNAL_URL || "http://localhost:3001"}/api/:path*`,
+        destination: `${process.env.API_INTERNAL_URL}/api/:path*`,
       },
     ];
   },

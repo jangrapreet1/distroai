@@ -154,10 +154,26 @@ export default function CatalogPage() {
         enabled: auth.isAuthenticated && !!auth.token,
     });
 
-    const maxCatalogPrice = useMemo(() => {
-        if (!catalog) return 10000;
-        return catalog.reduce((max: number, p: CatalogProduct) => Math.max(max, p.price), 0);
+    const catalogList: CatalogProduct[] = useMemo(() => {
+        if (Array.isArray(catalog)) return catalog;
+        if (Array.isArray(catalog?.products)) return catalog.products;
+        if (Array.isArray(catalog?.items)) return catalog.items;
+        if (Array.isArray(catalog?.data)) return catalog.data;
+        return [];
     }, [catalog]);
+
+    const ordersList: Order[] = useMemo(() => {
+        if (Array.isArray(orders)) return orders;
+        if (Array.isArray(orders?.orders)) return orders.orders;
+        if (Array.isArray(orders?.items)) return orders.items;
+        if (Array.isArray(orders?.data)) return orders.data;
+        return [];
+    }, [orders]);
+
+    const maxCatalogPrice = useMemo(() => {
+        if (catalogList.length === 0) return 10000;
+        return catalogList.reduce((max: number, p: CatalogProduct) => Math.max(max, p.price ?? 0), 0);
+    }, [catalogList]);
 
     const [priceRange, setPriceRange] = useState<[number, number]>([0, 100000]);
 
@@ -168,15 +184,14 @@ export default function CatalogPage() {
     }, [maxCatalogPrice]);
 
     const categories = useMemo(() => {
-        if (!catalog) return [];
-        // Extract distinct categories from catalog (post-filtering for OOS if needed, but categories usually represent the whole catalog)
-        const cats = new Set(catalog.map((p: any) => p.category).filter(Boolean));
+        if (catalogList.length === 0) return [];
+        const cats = new Set(catalogList.map((p: any) => p.category).filter(Boolean));
         return Array.from(cats) as string[];
-    }, [catalog]);
+    }, [catalogList]);
 
     const filteredCatalog = useMemo(() => {
-        if (!catalog) return [];
-        return catalog.filter((p: CatalogProduct) => {
+        if (catalogList.length === 0) return [];
+        return catalogList.filter((p: CatalogProduct) => {
             // B2C Context: Completely hide Out of Stock items
             if (!isB2BContext && !p.inStock) return false;
 
@@ -189,23 +204,23 @@ export default function CatalogPage() {
             const matchesPrice = isB2BContext ? true : (p.price >= priceRange[0] && p.price <= priceRange[1]);
             return matchesSearch && matchesCategory && matchesPrice;
         });
-    }, [catalog, searchQuery, selectedCategory, isB2BContext, priceRange]);
+    }, [catalogList, searchQuery, selectedCategory, isB2BContext, priceRange]);
 
     // Buy It Again calculation
     const buyItAgainProducts = useMemo(() => {
-        if (!isB2BContext || !orders || orders.length < 3 || !catalog) return [];
+        if (!isB2BContext || ordersList.length < 3 || catalogList.length === 0) return [];
 
         // Extract distinct product IDs from all past orders
         const pastProductIds = new Set<string>();
-        orders.forEach((order: Order) => {
+        ordersList.forEach((order: Order) => {
             order.items?.forEach((item: OrderItem) => {
                 if (item.productId) pastProductIds.add(item.productId);
             });
         });
 
         // Map IDs back to full catalog products, filter out anything not in active catalog
-        return catalog.filter((p: CatalogProduct) => pastProductIds.has(p.id) && p.inStock).slice(0, 10);
-    }, [catalog, orders, isB2BContext]);
+        return catalogList.filter((p: CatalogProduct) => pastProductIds.has(p.id) && p.inStock).slice(0, 10);
+    }, [catalogList, ordersList, isB2BContext]);
 
     return (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">

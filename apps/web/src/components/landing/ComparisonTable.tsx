@@ -80,6 +80,7 @@ export function ComparisonTable() {
                 </div>
 
                 {/* Comparison Card / Table */}
+                <div data-theme="dark">
                 <SpotlightCard
                     spotlightColor="rgba(201, 168, 76, 0.08)"
                     className="p-4 sm:p-8 border-white/[0.08] bg-[#07070C] overflow-x-auto"
@@ -154,6 +155,7 @@ export function ComparisonTable() {
                         </tbody>
                     </table>
                 </SpotlightCard>
+                </div>
             </div>
         </section>
     );
