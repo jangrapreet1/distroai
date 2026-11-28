@@ -332,8 +332,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </div>
                     </header>
 
-                    {/* Page content */}
-                    <main className="flex-1 p-3 pb-36 sm:p-4 sm:pb-36 lg:p-6 lg:pb-8 pb-safe">
+                    {/* Page content — reserve clear space above MobileBottomNav + FAB below lg */}
+                    <main className="flex-1 p-3 sm:p-4 lg:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-8">
                         {children}
                     </main>
                 </div>

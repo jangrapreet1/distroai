@@ -47,7 +47,7 @@ export function MobileBottomNav() {
         <>
             {/* ─── Bottom Navigation Bar ─── */}
             <nav
-                className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-secondary)]/95 backdrop-blur-md border-t border-[var(--border)] px-2 py-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_25px_rgba(0,0,0,0.4)]"
+                className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-secondary)]/95 backdrop-blur-md border-t border-[var(--border)] px-2 py-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] dark:shadow-[0_-4px_25px_rgba(0,0,0,0.45)]"
                 aria-label="Mobile Bottom Navigation"
             >
                 <div className="flex items-center justify-around relative max-w-md mx-auto">

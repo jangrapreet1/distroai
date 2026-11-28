@@ -107,13 +107,13 @@ export default function LocationsSettingsPage() {
             <div className="space-y-6">
                 <div className="flex items-center justify-between mb-4">
                     <h2 className="font-semibold text-lg flex items-center gap-2">
-                        <MapPin size={20} className="text-[var(--gold)]" /> Your Locations
+                        <MapPin size={20} className="text-blue-600 dark:text-blue-400" /> Your Locations
                     </h2>
                     <button
                         onClick={() => { setEditData(null); setModalOpen(true); }}
-                        className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-[var(--gold)] text-[var(--bg-primary)] rounded-[var(--radius-md)] hover:bg-[var(--gold-light)] transition"
+                        className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition shadow-xs"
                     >
-                        <Plus size={16} /> Add Location
+                        <Plus size={15} /> Add Location
                     </button>
                 </div>
 
@@ -131,27 +131,29 @@ export default function LocationsSettingsPage() {
                 ) : (
                     <div className="grid gap-4 sm:grid-cols-2">
                         {warehouses.map((wh: any) => (
-                            <div key={wh.id} className="relative bg-[var(--bg-secondary)] border border-[var(--border)] p-5 rounded-[var(--radius-lg)] hover:border-[var(--gold)]/30 transition group">
-                                {wh.isDefault && (
-                                    <span className="absolute top-4 right-4 px-2 py-0.5 text-[10px] font-bold bg-[var(--green)]/10 text-[var(--green-bright)] rounded-full border border-[var(--green)]/20 uppercase tracking-widest">
-                                        Default
-                                    </span>
-                                )}
-                                <div className="flex items-start justify-between">
-                                    <div className="pr-12">
-                                        <h3 className="font-bold text-[var(--text-primary)] text-lg mb-1">{wh.name}</h3>
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <span className="font-mono text-xs bg-[var(--bg-primary)] px-2 py-1 rounded text-[var(--gold)] border border-[var(--border)]">{wh.code}</span>
+                            <div key={wh.id} className="bg-[var(--bg-secondary)] border border-[var(--border)] p-5 rounded-[var(--radius-lg)] hover:border-blue-500/30 transition group flex flex-col justify-between">
+                                <div>
+                                    <div className="flex items-start justify-between gap-3 mb-2">
+                                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                            <h3 className="font-bold text-[var(--text-primary)] text-base tracking-tight truncate">{wh.name}</h3>
+                                            {wh.isDefault && (
+                                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-full border border-emerald-500/20 uppercase tracking-wider shrink-0">
+                                                    DEFAULT
+                                                </span>
+                                            )}
                                         </div>
-                                        <p className="text-xs text-[var(--text-muted)] mt-2 line-clamp-2 min-h-[32px]">
-                                            {wh.address ? `${wh.address}, ${wh.city || ''} ${wh.pincode || ''}` : 'No address provided'}
-                                        </p>
+                                        <span className="font-mono text-xs bg-[var(--bg-primary)] px-2 py-0.5 rounded text-blue-600 dark:text-blue-400 border border-[var(--border)] shrink-0 font-medium">
+                                            {wh.code}
+                                        </span>
                                     </div>
+                                    <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2 min-h-[32px] leading-relaxed">
+                                        {wh.address ? `${wh.address}, ${wh.city || ''} ${wh.pincode || ''}` : 'No address provided'}
+                                    </p>
                                 </div>
-                                <div className="mt-4 pt-4 border-t border-[var(--border)] flex justify-end">
+                                <div className="mt-4 pt-3 border-t border-[var(--border)] flex justify-end">
                                     <button
                                         onClick={() => { setEditData(wh); setModalOpen(true); }}
-                                        className="text-xs flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--gold)] transition font-medium"
+                                        className="text-xs flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition font-medium"
                                     >
                                         <Edit2 size={12} /> Edit Details
                                     </button>

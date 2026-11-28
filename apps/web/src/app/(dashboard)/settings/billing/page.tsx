@@ -135,28 +135,75 @@ function BillingTab() {
                 </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 items-stretch">
                 {plans.map((p) => {
                     const isCurrent = currentPlan === p.name;
                     const isDowngrade = plans.findIndex(pl => pl.name === currentPlan) > plans.findIndex(pl => pl.name === p.name);
                     return (
-                        <div key={p.name} className={`bg-[var(--bg-card)] border rounded-[var(--radius-md)] p-5 relative ${p.recommended ? "border-[var(--gold)] ring-1 ring-[var(--gold)]/20" : "border-[var(--border)]"} ${isCurrent ? "ring-2 ring-[var(--purple)]/30" : ""}`}>
-                            {p.recommended && <p className="text-[10px] text-[var(--gold)] font-semibold mb-2 tracking-wider">⭐ RECOMMENDED</p>}
-                            {isCurrent && <p className="text-[10px] text-[var(--purple)] font-semibold mb-2 tracking-wider">✓ CURRENT PLAN</p>}
-                            <h3 className="font-bold mb-1">{p.name}</h3>
-                            <div className="flex items-baseline gap-1 mb-3">
-                                <span className="text-2xl font-bold" style={{ fontFamily: "var(--font-mono)" }}>{p.price}</span>
-                                {p.period && <span className="text-xs text-[var(--text-muted)]">{p.period}</span>}
+                        <div
+                            key={p.name}
+                            className={`flex flex-col h-full bg-[var(--bg-card)] border rounded-[var(--radius-md)] p-5 relative transition ${
+                                p.recommended
+                                    ? "border-blue-600 ring-1 ring-blue-600/30"
+                                    : "border-[var(--border)]"
+                            } ${isCurrent ? "ring-2 ring-indigo-500/40" : ""}`}
+                        >
+                            {/* Fixed-height badge row to keep all card titles aligned */}
+                            <div className="h-5 mb-2 flex items-center">
+                                {p.recommended && (
+                                    <p className="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider whitespace-nowrap">
+                                        ⭐ RECOMMENDED
+                                    </p>
+                                )}
+                                {isCurrent && (
+                                    <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider whitespace-nowrap">
+                                        ✓ CURRENT PLAN
+                                    </p>
+                                )}
                             </div>
-                            <ul className="space-y-1.5 mb-5">
+
+                            <h3 className="font-bold text-base mb-1 text-[var(--text-primary)]">{p.name}</h3>
+
+                            {/* Price row */}
+                            <div className="flex items-baseline gap-1 mb-4 min-h-9">
+                                {p.name === "ENTERPRISE" ? (
+                                    <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                                        <span className="text-xs text-[var(--text-muted)] font-medium">Starts at</span>
+                                        <span className="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)]">₹2,999</span>
+                                        <span className="text-xs text-[var(--text-muted)] font-medium">/mo</span>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-baseline gap-1 whitespace-nowrap">
+                                        <span className="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)]">{p.price}</span>
+                                        {p.period && <span className="text-xs text-[var(--text-muted)] font-medium">{p.period}</span>}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Features list - flex-1 expands to push button to the bottom */}
+                            <ul className="space-y-2 mb-6 flex-1">
                                 {p.features.map((f) => (
-                                    <li key={f} className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5">
-                                        <Check size={12} className="text-[var(--green-bright)] shrink-0" />{f}
+                                    <li key={f} className="text-xs text-[var(--text-secondary)] flex items-center gap-2">
+                                        <Check size={13} className="text-emerald-500 shrink-0" />
+                                        <span>{f}</span>
                                     </li>
                                 ))}
                             </ul>
-                            <button onClick={() => !isCurrent && handleUpgrade(p.name)} disabled={isCurrent || isDowngrade || upgrading === p.name}
-                                className={`w-full py-2.5 text-sm rounded-[var(--radius-md)] transition font-medium ${isCurrent ? "bg-[var(--purple)]/15 text-[var(--purple)] border border-[var(--purple)]/20 cursor-default" : isDowngrade ? "border border-[var(--border)] text-[var(--text-muted)] cursor-not-allowed opacity-50" : p.recommended ? "bg-[var(--gold)] text-[var(--bg-primary)] hover:bg-[var(--gold-light)]" : "border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]"}`}>
+
+                            {/* Action Button - mt-auto guarantees exact bottom alignment across all columns */}
+                            <button
+                                onClick={() => !isCurrent && handleUpgrade(p.name)}
+                                disabled={isCurrent || isDowngrade || upgrading === p.name}
+                                className={`w-full mt-auto py-2.5 px-3 text-xs font-semibold rounded-lg transition text-center whitespace-nowrap shadow-xs ${
+                                    isCurrent
+                                        ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 cursor-default"
+                                        : isDowngrade
+                                        ? "border border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed bg-zinc-50/50 dark:bg-zinc-900/50"
+                                        : p.recommended
+                                        ? "bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/20"
+                                        : "border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                }`}
+                            >
                                 {isCurrent ? "Current Plan" : upgrading === p.name ? "Processing..." : p.name === "ENTERPRISE" ? "Contact Sales" : isDowngrade ? "Downgrade" : "Upgrade"}
                             </button>
                         </div>

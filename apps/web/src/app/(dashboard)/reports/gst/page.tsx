@@ -169,26 +169,26 @@ export default function GstComplianceHubPage() {
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
                     <div className="flex items-center gap-2">
-                        <span className="p-1.5 rounded-lg bg-[var(--gold)]/10 text-[var(--gold)]">
+                        <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
                             <ShieldCheck size={20} />
                         </span>
-                        <h1 className="text-2xl font-bold text-[var(--text-primary)]" style={{ fontFamily: "var(--font-playfair)" }}>
+                        <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
                             GST Compliance & GSTR-1 Hub
                         </h1>
                     </div>
-                    <p className="text-[var(--text-muted)] text-sm mt-1">
+                    <p className="text-[var(--text-muted)] text-xs sm:text-sm mt-1">
                         Outward supplies report, statutory tax breakdown, and government portal upload files.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
                     <button
                         onClick={handleDownloadJson}
                         disabled={downloading !== null || isLoading}
-                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--gold)] text-black text-xs font-bold hover:bg-[var(--gold-light)] disabled:opacity-50 transition shadow-md shadow-amber-500/10"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 transition shadow-xs h-9 whitespace-nowrap"
                     >
                         {downloading === "json" ? (
                             <Loader2 size={14} className="animate-spin" />
@@ -201,7 +201,7 @@ export default function GstComplianceHubPage() {
                     <button
                         onClick={handleDownloadCsv}
                         disabled={downloading !== null || isLoading}
-                        className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--border)] text-xs font-semibold hover:bg-[var(--bg-secondary)] text-[var(--text-secondary)] disabled:opacity-50 transition"
+                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-50 transition shadow-xs h-9 whitespace-nowrap"
                     >
                         {downloading === "csv" ? (
                             <Loader2 size={14} className="animate-spin" />
@@ -214,28 +214,28 @@ export default function GstComplianceHubPage() {
             </div>
 
             {/* Period Filters */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[var(--bg-card)] border border-[var(--border)]">
-                <div className="flex items-center gap-2">
-                    <span className="text-xs text-[var(--text-muted)] font-medium">Filing Period:</span>
-                    <span className="text-xs font-mono font-bold text-[var(--gold)]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 shrink-0">
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Filing Period:</span>
+                    <span className="text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100">
                         {startDate} to {endDate}
                     </span>
                     {gstData?.fp && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] text-[10px] font-mono font-bold">
-                            Return Period: {gstData.fp}
+                        <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[11px] font-mono font-semibold whitespace-nowrap">
+                            Period: {gstData.fp}
                         </span>
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 justify-start lg:justify-end flex-1">
                     {PRESETS.map((p) => (
                         <button
                             key={p.value}
                             onClick={() => setPreset(p.value)}
-                            className={`px-3 py-1.5 text-xs rounded-full border transition-all ${
+                            className={`px-2.5 py-1 text-xs rounded-lg border transition-all font-medium whitespace-nowrap ${
                                 preset === p.value
-                                    ? "bg-[var(--gold)]/15 text-[var(--gold)] border-[var(--gold)]/30 font-medium"
-                                    : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--bg-secondary)]"
+                                    ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                    : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200"
                             }`}
                         >
                             {p.label}
@@ -362,52 +362,52 @@ export default function GstComplianceHubPage() {
                     </div>
 
                     {/* Tabs Navigation */}
-                    <div className="flex border-b border-[var(--border)]">
+                    <div className="flex items-center overflow-x-auto no-scrollbar border-b border-[var(--border)]">
                         <button
                             onClick={() => setActiveTab("b2b")}
-                            className={`flex items-center gap-2 px-5 py-3 text-xs font-semibold border-b-2 transition-all ${
+                            className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
                                 activeTab === "b2b"
-                                    ? "border-[var(--gold)] text-[var(--gold)]"
+                                    ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
                                     : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                             }`}
                         >
-                            <Building2 size={14} />
+                            <Building2 size={14} className="shrink-0" />
                             <span>Table 4A: B2B Invoices ({gstData?.b2b?.length || 0})</span>
                         </button>
 
                         <button
                             onClick={() => setActiveTab("b2cs")}
-                            className={`flex items-center gap-2 px-5 py-3 text-xs font-semibold border-b-2 transition-all ${
+                            className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
                                 activeTab === "b2cs"
-                                    ? "border-[var(--gold)] text-[var(--gold)]"
+                                    ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
                                     : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                             }`}
                         >
-                            <Users size={14} />
+                            <Users size={14} className="shrink-0" />
                             <span>Table 7: B2CS Small Supplies ({gstData?.b2cs?.length || 0})</span>
                         </button>
 
                         <button
                             onClick={() => setActiveTab("hsn")}
-                            className={`flex items-center gap-2 px-5 py-3 text-xs font-semibold border-b-2 transition-all ${
+                            className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
                                 activeTab === "hsn"
-                                    ? "border-[var(--gold)] text-[var(--gold)]"
+                                    ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
                                     : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                             }`}
                         >
-                            <Layers size={14} />
+                            <Layers size={14} className="shrink-0" />
                             <span>Table 12: HSN Summary ({gstData?.hsn?.length || 0})</span>
                         </button>
 
                         <button
                             onClick={() => setActiveTab("docs")}
-                            className={`flex items-center gap-2 px-5 py-3 text-xs font-semibold border-b-2 transition-all ${
+                            className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
                                 activeTab === "docs"
-                                    ? "border-[var(--gold)] text-[var(--gold)]"
+                                    ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
                                     : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                             }`}
                         >
-                            <FileText size={14} />
+                            <FileText size={14} className="shrink-0" />
                             <span>Table 13: Documents Summary</span>
                         </button>
                     </div>

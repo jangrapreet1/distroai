@@ -23,12 +23,12 @@ function InputField({ label, value, onChange, type = "text", placeholder }: {
 
 function Toggle({ enabled, onToggle, label, description }: { enabled: boolean; onToggle: () => void; label: string; description?: string }) {
     return (
-        <div className="flex items-center justify-between py-3 border-b border-[var(--border)] last:border-0">
+        <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--border)] last:border-0">
             <div>
                 <p className="text-sm font-medium">{label}</p>
                 {description && <p className="text-xs text-[var(--text-muted)]">{description}</p>}
             </div>
-            <button onClick={onToggle} className={`w-10 h-6 rounded-full relative transition ${enabled ? "bg-[var(--green)]/30" : "bg-[var(--border)]"}`}>
+            <button onClick={onToggle} className={`w-10 h-6 rounded-full relative transition shrink-0 ${enabled ? "bg-[var(--green)]/30" : "bg-[var(--border)]"}`}>
                 <div className={`w-4 h-4 rounded-full absolute top-1 transition-all ${enabled ? "right-1 bg-[var(--green-bright)]" : "left-1 bg-[var(--text-muted)]"}`} />
             </button>
         </div>
@@ -391,27 +391,27 @@ function DefaultHomeTab() {
                         <div
                             key={opt.route}
                             onClick={() => handleSelect(opt.route, opt.label)}
-                            className={`p-4 rounded-xl border-2 cursor-pointer transition flex items-start gap-3.5 ${
+                            className={`relative p-4 rounded-xl border-2 cursor-pointer transition flex items-start gap-3.5 ${
                                 isSelected
-                                    ? "border-[var(--gold)] bg-[var(--gold)]/10 shadow-[0_0_15px_rgba(201,168,76,0.15)]"
+                                    ? "border-blue-600 bg-blue-500/5 dark:bg-blue-500/10 shadow-[0_0_15px_rgba(37,99,235,0.12)]"
                                     : "border-[var(--border)] hover:border-[var(--text-muted)] bg-[var(--bg-secondary)]/50"
                             }`}
                         >
-                            <span className="text-2xl mt-0.5">{opt.icon}</span>
-                            <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
+                            <span className="text-2xl mt-0.5 shrink-0">{opt.icon}</span>
+                            <div className="flex-1 min-w-0 pr-14">
+                                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                                     <span className="font-semibold text-sm text-[var(--text-primary)]">{opt.label}</span>
                                     <span className="text-xs text-[var(--text-muted)] font-normal">({opt.hindi})</span>
-                                    {isSelected && (
-                                        <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--gold)] text-black">
-                                            ACTIVE
-                                        </span>
-                                    )}
                                 </div>
-                                <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
+                                <p className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">
                                     {opt.desc}
                                 </p>
                             </div>
+                            {isSelected && (
+                                <span className="absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-600 text-white shrink-0 shadow-xs">
+                                    ACTIVE
+                                </span>
+                            )}
                         </div>
                     );
                 })}

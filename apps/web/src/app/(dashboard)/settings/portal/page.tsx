@@ -125,12 +125,12 @@ function PortalTab() {
                 {/* Full URL + Actions */}
                 <div>
                     <label className="block text-sm text-[var(--text-secondary)] mb-1">Your Portal URL</label>
-                    <div className="flex gap-2">
-                        <input type="text" readOnly value={portalUrl} className="flex-1 px-4 py-2.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-sm focus:outline-none cursor-text" onClick={(e) => (e.target as HTMLInputElement).select()} />
-                        <button onClick={handleCopy} className="px-3 py-2.5 rounded-[var(--radius-md)] bg-[var(--gold)]/10 text-[var(--gold)] hover:bg-[var(--gold)]/20 transition" title="Copy link">
+                    <div className="flex items-stretch gap-2">
+                        <input type="text" readOnly value={portalUrl} className="flex-1 min-w-0 px-4 py-2.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-sm focus:outline-none cursor-text" onClick={(e) => (e.target as HTMLInputElement).select()} />
+                        <button onClick={handleCopy} className="inline-flex items-center justify-center px-3 py-2.5 rounded-[var(--radius-md)] bg-[var(--gold)]/10 text-[var(--gold)] hover:bg-[var(--gold)]/20 transition shrink-0" title="Copy link">
                             <Copy size={16} />
                         </button>
-                        <a href={portalUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-2.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition" title="Open portal">
+                        <a href={portalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center px-3 py-2.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition shrink-0" title="Open portal">
                             <ExternalLink size={16} />
                         </a>
                     </div>
