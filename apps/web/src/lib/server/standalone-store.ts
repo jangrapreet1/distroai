@@ -1029,52 +1029,142 @@ export function findUserByToken(store: StandaloneStore, authHeader: string | nul
     return { user: fallbackUser, org: fallbackOrg };
 }
 
+export function computeCustomerPaymentScore(store: StandaloneStore, customer: StoredCustomer): number {
+    const outstanding = Math.max(0, Number(customer.outstandingAmount || 0));
+    const limit = Math.max(0, Number(customer.creditLimit || 0));
+    const txs = store.transactions.filter((t) => t.customerId === customer.id);
+    const totalDebits = txs.filter((t) => t.direction === "DEBIT").reduce((s, t) => s + Number(t.amount || 0), 0);
+    const totalCredits = txs.filter((t) => t.direction === "CREDIT").reduce((s, t) => s + Number(t.amount || 0), 0);
+
+    if (outstanding <= 0) {
+        return totalDebits > 0 ? 92 : 85;
+    }
+
+    let score = 90;
+
+    if (limit > 0) {
+        const util = outstanding / limit;
+        if (util <= 0.5) {
+            score -= Math.round(util * 10);
+        } else if (util <= 1.0) {
+            score -= Math.round(5 + (util - 0.5) * 30);
+        } else {
+            score -= Math.round(20 + Math.min(35, (util - 1) * 25));
+        }
+    } else {
+        score -= 15;
+    }
+
+    if (totalDebits > 0) {
+        const repaidRatio = Math.min(1, totalCredits / totalDebits);
+        if (repaidRatio >= 0.7) score += 5;
+        else if (repaidRatio < 0.25) score -= 10;
+    }
+
+    const debitDates = txs
+        .filter((t) => t.direction === "DEBIT" && t.date)
+        .map((t) => new Date(t.date).getTime())
+        .filter((ms) => Number.isFinite(ms));
+
+    if (debitDates.length > 0) {
+        const oldestMs = Math.min(...debitDates);
+        const ageDays = Math.floor((Date.now() - oldestMs) / 86_400_000);
+        if (ageDays > 90) score -= 15;
+        else if (ageDays > 60) score -= 10;
+        else if (ageDays > 30) score -= 5;
+    }
+
+    return Math.max(15, Math.min(98, Math.round(score)));
+}
+
 export function computeDashboardData(store: StandaloneStore): DashboardAnalytics {
+    for (const c of store.customers) {
+        c.paymentScore = computeCustomerPaymentScore(store, c);
+    }
     const todayStr = new Date().toISOString().split("T")[0];
-    const todayOrders = store.orders.filter((o) => o.createdAt.startsWith(todayStr));
-    const todayRevenue = todayOrders.reduce((s, o) => s + o.netAmount, 0);
-    const monthRevenue = store.orders.reduce((s, o) => s + o.netAmount, 0);
-    const totalOutstanding = store.customers.reduce((s, c) => s + Number(c.outstandingAmount || 0), 0);
+    const activeOrders = store.orders.filter((o) => o.status !== "CANCELLED");
+    const todayOrders = activeOrders.filter((o) => o.createdAt.startsWith(todayStr));
+    const todayRevenue = todayOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
+    const monthRevenue = activeOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
+    const totalOutstanding = store.customers.reduce((s, c) => s + Math.max(0, Number(c.outstandingAmount || 0)), 0);
     const totalCredit = store.customers.reduce((s, c) => s + Number(c.creditLimit || 0), 0);
     const lowStockCount = store.products.filter((p) => p.totalQuantity <= p.minStockLevel).length;
 
-    const topProducts = store.products.slice(0, 5).map((p) => {
-        const soldQty = store.orders.reduce(
-            (sum, o) => sum + o.items.filter((i) => i.productId === p.id).reduce((a, b) => a + b.quantity, 0),
-            0
-        );
-        return {
-            id: p.id,
-            name: p.name,
-            revenue: soldQty * p.sellingPrice || p.sellingPrice * 12,
-            salesCount: soldQty || 12,
-            inventory: p.totalQuantity,
-        };
-    });
+    const topProducts = store.products
+        .map((p) => {
+            let soldQty = 0;
+            let revenue = 0;
+            for (const o of activeOrders) {
+                for (const item of o.items) {
+                    if (item.productId === p.id) {
+                        soldQty += item.quantity;
+                        revenue += Number(item.totalAmount ?? item.total ?? item.quantity * p.sellingPrice);
+                    }
+                }
+            }
+            return {
+                id: p.id,
+                name: p.name,
+                revenue,
+                salesCount: soldQty,
+                inventory: p.totalQuantity,
+            };
+        })
+        .filter((p) => p.salesCount > 0)
+        .sort((a, b) => b.revenue - a.revenue)
+        .slice(0, 5);
 
-    const topCustomers = store.customers.slice(0, 5).map((c) => {
-        const custOrders = store.orders.filter((o) => o.customerId === c.id);
-        const rev = custOrders.reduce((s, o) => s + o.netAmount, 0);
-        return {
-            id: c.id,
-            name: c.name,
-            revenue: rev || c.outstandingAmount,
-            orderCount: Math.max(custOrders.length, c.totalOrders),
-        };
-    });
+    const topCustomers = store.customers
+        .map((c) => {
+            const custOrders = activeOrders.filter((o) => o.customerId === c.id);
+            const rev = custOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
+            return {
+                id: c.id,
+                name: c.name,
+                revenue: rev,
+                orderCount: custOrders.length,
+                outstandingAmount: Number(c.outstandingAmount || 0),
+            };
+        })
+        .filter((c) => c.orderCount > 0 || c.revenue > 0 || c.outstandingAmount > 0)
+        .sort((a, b) => b.revenue - a.revenue)
+        .slice(0, 5)
+        .map(({ id, name, revenue, orderCount }) => ({ id, name, revenue, orderCount }));
 
     const totalOrdersAmount = monthRevenue;
-    const dispatched = store.orders.filter((o) => ["DISPATCHED", "DELIVERED"].includes(o.status));
-    const reconciled = store.payments.reduce((s, p) => s + p.amount, 0);
+    const dispatched = activeOrders.filter((o) =>
+        ["DISPATCHED", "PARTIALLY_DELIVERED", "DELIVERED", "COMPLETED"].includes(o.status)
+    );
+    const reconciled = store.payments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const upiPayments = store.payments.filter((p) => p.method === "UPI");
+    const completedUpi = upiPayments.filter((p) => p.status === "COMPLETED").length;
+
+    const nowMs = Date.now();
+    const openInvoices = store.invoices.filter((i) => Number(i.balanceAmount || 0) > 0);
+    const overdueDaysList = openInvoices.map((i) => {
+        const dueMs = new Date(i.dueDate).getTime();
+        return Number.isFinite(dueMs) ? Math.max(0, Math.floor((nowMs - dueMs) / 86_400_000)) : 0;
+    });
+    const avgDsoDays =
+        overdueDaysList.length > 0
+            ? Math.round(overdueDaysList.reduce((s, d) => s + d, 0) / overdueDaysList.length)
+            : 0;
+
+    const avgCustomerScore =
+        store.customers.length > 0
+            ? Math.round(
+                  store.customers.reduce((s, c) => s + Number(c.paymentScore || 100), 0) / store.customers.length
+              )
+            : 100;
 
     return {
         today: { revenue: todayRevenue, orders: todayOrders.length },
-        thisMonth: { revenue: monthRevenue, orders: store.orders.length },
+        thisMonth: { revenue: monthRevenue, orders: activeOrders.length },
         collections: { totalOutstanding, totalCredit },
         inventory: { lowStockCount },
         topProducts,
         topCustomers,
-        recentOrders: store.orders.slice(0, 8).map((o) => ({
+        recentOrders: activeOrders.slice(0, 8).map((o) => ({
             id: o.id,
             orderNumber: o.orderNumber,
             netAmount: o.netAmount,
@@ -1084,23 +1174,28 @@ export function computeDashboardData(store: StandaloneStore): DashboardAnalytics
             source: o.source,
         })),
         funnel: {
-            totalVisits: Math.max(store.customers.length * 6, 18),
-            totalVisitsAmount: totalOrdersAmount * 1.4,
-            totalOrders: store.orders.length,
+            totalVisits: activeOrders.length,
+            totalVisitsAmount: totalOrdersAmount,
+            totalOrders: activeOrders.length,
             totalOrdersAmount,
             totalDispatched: dispatched.length,
-            totalDispatchedAmount: dispatched.reduce((s, o) => s + o.netAmount, 0),
+            totalDispatchedAmount: dispatched.reduce((s, o) => s + Number(o.netAmount || 0), 0),
             totalReconciled: store.payments.length,
             totalReconciledAmount: reconciled,
-            avgAiTranscriptionTime: 2.3,
-            upiInstantCaptureRate: 86,
+            avgAiTranscriptionTime: 0,
+            upiInstantCaptureRate: upiPayments.length > 0 ? Math.round((completedUpi / upiPayments.length) * 100) : 0,
         },
         creditRisk: {
-            score: totalCredit > 0 ? Math.max(50, Math.min(98, Math.round(100 - (totalOutstanding / totalCredit) * 45))) : 88,
+            score:
+                store.customers.length === 0
+                    ? 100
+                    : totalCredit > 0 && totalOutstanding > 0
+                      ? Math.max(50, Math.min(98, Math.round(100 - (totalOutstanding / totalCredit) * 45)))
+                      : avgCustomerScore,
             totalOutstanding,
             totalCreditLimit: totalCredit,
             highRiskCount: store.customers.filter((c) => c.paymentScore < 50).length,
-            avgDsoDays: 14,
+            avgDsoDays,
         },
     };
 }

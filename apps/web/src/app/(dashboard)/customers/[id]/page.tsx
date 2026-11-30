@@ -150,7 +150,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const { data: ledgerData } = useCustomerLedger(id);
 
   const activities = activityData?.data ?? [];
-  const customer = customerData?.customer;
+  const customer = customerData?.customer ?? (customerData?.id ? customerData : undefined);
   const stats = customerData?.stats;
   const recentOrders = customerData?.recentOrders ?? [];
   const recentPayments = customerData?.recentPayments ?? [];

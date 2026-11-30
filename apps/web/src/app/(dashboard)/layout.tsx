@@ -160,6 +160,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     });
     const dd = dashData?.data ?? dashData ?? {};
 
+    // Keep sidebar org metadata synced with the server instead of relying solely on login-time localStorage
+    const { data: orgQueryData } = useQuery({
+        queryKey: ["org"],
+        queryFn: () => apiClient.get("/api/v1/org").then((r) => r.data),
+        retry: false,
+        enabled: hydrated && isAuthenticated,
+    });
+    const liveOrg = orgQueryData?.data ?? orgQueryData;
+
+    useEffect(() => {
+        if (!liveOrg?.name && !liveOrg?.plan) return;
+        const currentOrg = useAuthStore.getState().org;
+        if (
+            currentOrg &&
+            (liveOrg.name !== currentOrg.name ||
+                liveOrg.plan !== currentOrg.plan ||
+                liveOrg.phone !== currentOrg.phone ||
+                liveOrg.city !== currentOrg.city ||
+                liveOrg.state !== currentOrg.state ||
+                liveOrg.gstNumber !== currentOrg.gstNumber)
+        ) {
+            useAuthStore.getState().updateOrg({
+                ...(liveOrg.name ? { name: liveOrg.name } : {}),
+                ...(liveOrg.plan ? { plan: liveOrg.plan } : {}),
+                ...(liveOrg.phone ? { phone: liveOrg.phone } : {}),
+                ...(liveOrg.city ? { city: liveOrg.city } : {}),
+                ...(liveOrg.state ? { state: liveOrg.state } : {}),
+                ...(liveOrg.gstNumber ? { gstNumber: liveOrg.gstNumber } : {}),
+                ...(liveOrg.businessType ? { businessType: liveOrg.businessType } : {}),
+            });
+        }
+    }, [liveOrg]);
+
     const notifications = useMemo(() => {
         const items: { msg: string; t: string; color: string; href: string; ts: number }[] = [];
         const now = Date.now();
@@ -184,12 +217,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return items;
     }, [dd]);
 
+    const fullDisplayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || undefined;
     const sidebarProps = {
         navGroups: NAV_GROUPS,
         userRole: user?.role ?? 'VIEWER',
-        userName: user?.firstName,
-        orgName: org?.name,
-        orgPlan: org?.plan,
+        userName: fullDisplayName,
+        orgName: liveOrg?.name ?? org?.name,
+        orgPlan: liveOrg?.plan ?? org?.plan,
         pathname,
         onLogout: logout,
     };

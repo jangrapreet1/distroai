@@ -690,6 +690,20 @@ export function UniversalImportModal({
                     {/* STEP 2: PREVIEW & VALIDATE */}
                     {step === 2 && (
                         <div className="space-y-5">
+                            {file && (
+                                <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] text-xs">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <FileSpreadsheet size={15} className="text-[var(--gold)] shrink-0" />
+                                        <span className="text-[var(--text-muted)] shrink-0">Importing from:</span>
+                                        <span className="font-mono font-semibold text-[var(--text-primary)] truncate" title={file.name}>
+                                            {file.name}
+                                        </span>
+                                    </div>
+                                    <span className="text-[var(--text-muted)] font-mono shrink-0">
+                                        {(file.size / 1024).toFixed(1)} KB
+                                    </span>
+                                </div>
+                            )}
                             {/* Stats bar */}
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)]">
@@ -1178,6 +1192,12 @@ export function UniversalImportModal({
                                 <p className="text-xs text-[var(--text-muted)] mt-1 max-w-md">
                                     Your data has been securely processed and written to the database with active multi-tenant isolation.
                                 </p>
+                                {file && (
+                                    <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--bg-secondary)] border border-[var(--border)] text-xs text-[var(--text-secondary)]">
+                                        <FileSpreadsheet size={13} className="text-[var(--gold)]" />
+                                        <span className="font-mono font-medium text-[var(--text-primary)]">{file.name}</span>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 w-full max-w-lg">

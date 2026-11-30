@@ -407,6 +407,31 @@ export function ExcelImportModal({
                     {/* STEP 2: Preview & Validate */}
                     {step === 2 && previewData && (
                         <div className="space-y-5">
+                            {file && (
+                                <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-xs">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <FileSpreadsheet size={15} className="text-[var(--gold)] shrink-0" />
+                                        <span className="text-[var(--text-muted)] shrink-0">Importing from:</span>
+                                        <span className="font-mono font-semibold text-[var(--text-primary)] truncate" title={file.name}>
+                                            {file.name}
+                                        </span>
+                                    </div>
+                                    <span className="text-[var(--text-muted)] font-mono shrink-0">
+                                        {(file.size / 1024).toFixed(1)} KB
+                                    </span>
+                                </div>
+                            )}
+                            {previewData.detectedFormat === "KHATA" && type === "orders" && (
+                                <div className="flex items-start gap-2.5 p-3.5 rounded-[var(--radius-md)] bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300">
+                                    <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                                    <div>
+                                        <p className="font-semibold">Customer Khata / Account Summary detected</p>
+                                        <p className="mt-0.5 opacity-90">
+                                            This CSV uses Date-Wise Khata columns (Date, Details, Amount, Returned, Payment Received) without Party Name or Phone. To import it as a customer ledger, open <strong>Customers → select customer → Import Khata</strong>, or fill in Party Name / Phone below.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
                             {/* Summary Metrics Banner */}
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-[var(--radius-md)] p-3">
@@ -801,6 +826,12 @@ export function ExcelImportModal({
                                     All valid records have been allocated to the database and linked to their customer
                                     ledgers.
                                 </p>
+                                {file && (
+                                    <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--bg-secondary)] border border-[var(--border)] text-xs text-[var(--text-secondary)]">
+                                        <FileSpreadsheet size={13} className="text-[var(--gold)]" />
+                                        <span className="font-mono font-medium text-[var(--text-primary)]">{file.name}</span>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-xl mx-auto text-left">

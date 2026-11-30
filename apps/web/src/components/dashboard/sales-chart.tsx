@@ -152,7 +152,7 @@ export function SalesChart({ chartData, chartRange, onRangeChange, isLoading, t 
 
             {/* Chart Canvas */}
             <div className="flex-1 min-h-[260px]">
-                {enhancedData.length > 0 ? (
+                {enhancedData.some((d) => d.revenue > 0 || d.orders > 0) ? (
                     <ResponsiveContainer width="100%" height="100%">
                         {metricMode === "channel_sync" ? (
                             <BarChart data={enhancedData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>

@@ -2,6 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {
+    computeCustomerPaymentScore,
+    computeDashboardData,
     deserializeStandaloneStore,
     getStandaloneStore,
     loadStandaloneStoreFromDisk,
@@ -77,7 +79,41 @@ describe("standalone-store persistence & ERP AI grounding", () => {
     });
 
     it("builds a live ERP context snapshot grounded in store data", () => {
-        const store = getStandaloneStore();
+        const base = getStandaloneStore();
+        const store = {
+            ...base,
+            orgs: new Map([
+                [
+                    "org-test-1",
+                    {
+                        id: "org-test-1",
+                        name: "Sharma FMCG Distributors",
+                        plan: "PRO",
+                        businessType: "FMCG",
+                        gstNumber: "27AABCS1429B1ZB",
+                        city: "Pune",
+                        state: "Maharashtra",
+                        slug: "sharma-fmcg",
+                        settings: {},
+                    },
+                ],
+            ]),
+            customers: [
+                {
+                    id: "cust-test-1",
+                    name: "Gupta Kirana Mart",
+                    city: "Pune",
+                    type: "RETAILER",
+                    status: "ACTIVE",
+                    isActive: true,
+                    creditLimit: 50000,
+                    outstandingAmount: 18500,
+                    paymentScore: 84,
+                    totalOrders: 1,
+                    createdAt: new Date().toISOString(),
+                },
+            ],
+        };
         const context = buildErpContextSnapshot(store);
 
         expect(context).toContain("Sharma FMCG Distributors");
@@ -85,6 +121,99 @@ describe("standalone-store persistence & ERP AI grounding", () => {
         expect(context).toContain("Low-Stock SKUs");
         expect(context).toContain("Gupta Kirana Mart");
         expect(context).toContain("Recent Orders");
+    });
+
+    it("returns zeroed dashboard metrics with no fabricated sales when transactional data is empty", () => {
+        const base = getStandaloneStore();
+        const emptyStore = {
+            ...base,
+            customers: [],
+            products: [],
+            orders: [],
+            invoices: [],
+            payments: [],
+            transactions: [],
+            purchaseOrders: [],
+            creditNotes: [],
+        };
+        const dash = computeDashboardData(emptyStore);
+
+        expect(dash.today).toEqual({ revenue: 0, orders: 0 });
+        expect(dash.thisMonth).toEqual({ revenue: 0, orders: 0 });
+        expect(dash.collections).toEqual({ totalOutstanding: 0, totalCredit: 0 });
+        expect(dash.inventory).toEqual({ lowStockCount: 0 });
+        expect(dash.topProducts).toEqual([]);
+        expect(dash.topCustomers).toEqual([]);
+        expect(dash.recentOrders).toEqual([]);
+        expect(dash.funnel).toEqual({
+            totalVisits: 0,
+            totalVisitsAmount: 0,
+            totalOrders: 0,
+            totalOrdersAmount: 0,
+            totalDispatched: 0,
+            totalDispatchedAmount: 0,
+            totalReconciled: 0,
+            totalReconciledAmount: 0,
+            avgAiTranscriptionTime: 0,
+            upiInstantCaptureRate: 0,
+        });
+        expect(dash.creditRisk).toEqual({
+            score: 100,
+            totalOutstanding: 0,
+            totalCreditLimit: 0,
+            highRiskCount: 0,
+            avgDsoDays: 0,
+        });
+    });
+
+    it("calculates customer paymentScore dynamically from outstanding balance, credit limit, and aging debt", () => {
+        const base = getStandaloneStore();
+        const overLimitCustomer = {
+            id: "cust-risk",
+            name: "Sunny",
+            type: "INDIVIDUAL",
+            status: "ACTIVE",
+            isActive: true,
+            creditLimit: 50000,
+            outstandingAmount: 99597,
+            paymentScore: 85,
+            totalOrders: 0,
+            createdAt: new Date().toISOString(),
+        };
+        const cleanCustomer = {
+            id: "cust-clean",
+            name: "kkk",
+            type: "RETAILER",
+            status: "ACTIVE",
+            isActive: true,
+            creditLimit: 50000,
+            outstandingAmount: 0,
+            paymentScore: 85,
+            totalOrders: 0,
+            createdAt: new Date().toISOString(),
+        };
+        const store = {
+            ...base,
+            customers: [overLimitCustomer, cleanCustomer],
+            transactions: [
+                {
+                    id: "tx-old",
+                    customerId: "cust-risk",
+                    type: "INVOICE" as const,
+                    amount: 99597,
+                    direction: "DEBIT" as const,
+                    date: "2026-08-04",
+                    description: "Goods Given",
+                    createdAt: new Date().toISOString(),
+                },
+            ],
+        };
+
+        const riskScore = computeCustomerPaymentScore(store, overLimitCustomer);
+        const cleanScore = computeCustomerPaymentScore(store, cleanCustomer);
+
+        expect(riskScore).toBeLessThan(50);
+        expect(cleanScore).toBe(85);
     });
 
     it("detects missing or placeholder Gemini API keys", () => {

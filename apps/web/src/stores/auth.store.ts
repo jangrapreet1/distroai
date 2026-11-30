@@ -30,6 +30,7 @@ interface AuthState {
     isAuthenticated: boolean;
     setAuth: (user: AuthUser, org: AuthOrg, tokens: { accessToken: string; refreshToken: string }) => void;
     updateUser: (partial: Partial<AuthUser>) => void;
+    updateOrg: (partial: Partial<AuthOrg>) => void;
     setTokens: (tokens: { accessToken: string; refreshToken: string }) => void;
     logout: () => void;
 }
@@ -47,6 +48,10 @@ export const useAuthStore = create<AuthState>()(
             updateUser: (partial) =>
                 set((state) => ({
                     user: state.user ? { ...state.user, ...partial } : null,
+                })),
+            updateOrg: (partial) =>
+                set((state) => ({
+                    org: state.org ? { ...state.org, ...partial } : null,
                 })),
             setTokens: (tokens) => set(tokens),
             logout: () =>

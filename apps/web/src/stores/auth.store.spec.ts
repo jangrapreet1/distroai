@@ -70,4 +70,18 @@ describe('useAuthStore', () => {
         expect(state.accessToken).toBe(newTokens.accessToken);
         expect(state.refreshToken).toBe(newTokens.refreshToken);
     });
+
+    it('should update org metadata correctly', () => {
+        act(() => {
+            useAuthStore.getState().setAuth(
+                { id: '1', email: 'test@company.com', firstName: 'Test', role: 'OWNER' },
+                { id: 'org-1', name: 'Old Org', plan: 'PRO' },
+                { accessToken: 'a', refreshToken: 'r' }
+            );
+            useAuthStore.getState().updateOrg({ name: 'Sharma' });
+        });
+
+        expect(useAuthStore.getState().org?.name).toBe('Sharma');
+        expect(useAuthStore.getState().org?.plan).toBe('PRO');
+    });
 });

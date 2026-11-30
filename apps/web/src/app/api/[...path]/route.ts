@@ -5,6 +5,7 @@ import {
     persistStandaloneStore,
     issueTokenPair,
     findUserByToken,
+    computeCustomerPaymentScore,
     computeDashboardData,
     type StoredOrderItem,
     type StoredUser,
@@ -18,8 +19,23 @@ import {
 } from "@/lib/server/ai-copilot";
 import { computeAgingReport, computePnLReport } from "@/lib/server/standalone-reports";
 import { proxyToUpstream } from "@/lib/server/upstream-proxy";
+import {
+    isBinarySpreadsheet,
+    parseCsvBufferToTable,
+    previewOrdersTable,
+    executeOrdersImport,
+    previewKhataTable,
+    executeKhataImport,
+    previewCustomersTable,
+    executeCustomersImport,
+    previewProductsTable,
+    executeProductsImport,
+} from "@/lib/server/standalone-import";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_VAPID_PUBLIC_KEY =
+    "BPlNUHZjrKP9m2v4ygVQoZXagv0ncFx727q-V1Ozl8pA1CM2saDoQN0YqVEU-DOAt6w-QQ_AIGZHqoJjLemniD0";
 
 function ok(data: unknown, status = 200) {
     return NextResponse.json({ success: true, data }, { status });
@@ -104,6 +120,32 @@ function sanitizeOrg(org: StoredOrg) {
     };
 }
 
+async function extractUploadedTable(
+    req: NextRequest
+): Promise<{ ok: false; error: NextResponse } | { ok: true; table: ReturnType<typeof parseCsvBufferToTable> }> {
+    const formData = await req.formData().catch(() => null);
+    const file = formData?.get("file");
+    if (!file || typeof file === "string") {
+        return { ok: false, error: fail("Please upload a CSV or spreadsheet file.", 400) };
+    }
+    const buf = new Uint8Array(await file.arrayBuffer());
+    if (isBinarySpreadsheet(buf, file.name)) {
+        return {
+            ok: false,
+            error: fail(
+                "Binary .xlsx/.xls spreadsheets require the backend API server (API_INTERNAL_URL). Save/export your sheet as .csv to import in standalone mode.",
+                400,
+            ),
+        };
+    }
+    const text = new TextDecoder("utf-8").decode(buf);
+    const table = parseCsvBufferToTable(text);
+    if (table.rows.length === 0) {
+        return { ok: false, error: fail("The uploaded file contains no data rows.", 400) };
+    }
+    return { ok: true, table };
+}
+
 async function handleStandaloneRequest(
     req: NextRequest,
     segments: string[],
@@ -119,6 +161,85 @@ async function handleStandaloneRequest(
     const sub1 = p[1] ?? "";
     const sub2 = p[2] ?? "";
     const sub3 = p[3] ?? "";
+    const sub4 = p[4] ?? "";
+
+    // ── CSV / SPREADSHEET IMPORTS ──
+    if (resource === "orders" && sub1 === "import") {
+        if (sub2 === "preview" && method === "POST") {
+            const parsed = await extractUploadedTable(req);
+            if (!parsed.ok) return parsed.error;
+            return ok(previewOrdersTable(store, parsed.table));
+        }
+        if (sub2 === "execute" && method === "POST") {
+            const body = await readJson(req);
+            const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, unknown>>) : [];
+            return ok(executeOrdersImport(store, rows, body.options as { autoCreateCustomers?: boolean } | undefined));
+        }
+        if (sub2 === "template" && method === "GET") {
+            return fail(
+                "Sample .xlsx downloads require the backend API server. Upload a .csv with columns: Order No, Order Date, Party Name, Party Phone, Item Name, Qty, Rate.",
+                400,
+            );
+        }
+    }
+
+    if (resource === "customers" && sub1 === "import") {
+        if (sub2 === "preview" && method === "POST") {
+            const parsed = await extractUploadedTable(req);
+            if (!parsed.ok) return parsed.error;
+            return ok(previewCustomersTable(store, parsed.table));
+        }
+        if (sub2 === "execute" && method === "POST") {
+            const body = await readJson(req);
+            const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, unknown>>) : [];
+            return ok(executeCustomersImport(store, rows));
+        }
+        if (sub2 === "template" && method === "GET") {
+            return fail(
+                "Sample .xlsx downloads require the backend API server. Upload a .csv with columns: Party Name, Mobile No, City, State, GSTIN, Opening Balance.",
+                400,
+            );
+        }
+    }
+
+    if (resource === "customers" && sub2 === "transactions" && sub3 === "import") {
+        if (sub4 === "preview" && method === "POST") {
+            const parsed = await extractUploadedTable(req);
+            if (!parsed.ok) return parsed.error;
+            return ok(previewKhataTable(store, sub1, parsed.table));
+        }
+        if (sub4 === "execute" && method === "POST") {
+            const body = await readJson(req);
+            const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, unknown>>) : [];
+            const res = executeKhataImport(store, sub1, rows);
+            return res ? ok(res) : fail("Customer not found", 404);
+        }
+        if (sub4 === "template" && method === "GET") {
+            return fail(
+                "Sample .xlsx downloads require the backend API server. Upload a .csv with columns: Date, Details, Amount, Returned, Payment Received.",
+                400,
+            );
+        }
+    }
+
+    if (resource === "products" && sub1 === "import") {
+        if (sub2 === "preview" && method === "POST") {
+            const parsed = await extractUploadedTable(req);
+            if (!parsed.ok) return parsed.error;
+            return ok(previewProductsTable(store, parsed.table));
+        }
+        if (sub2 === "execute" && method === "POST") {
+            const body = await readJson(req);
+            const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, unknown>>) : [];
+            return ok(executeProductsImport(store, rows));
+        }
+        if (sub2 === "template" && method === "GET") {
+            return fail(
+                "Sample .xlsx downloads require the backend API server. Upload a .csv with columns: Product Name, SKU, Unit, Selling Price, Purchase Price, MRP, GST %, Stock.",
+                400,
+            );
+        }
+    }
 
     // ── HEALTH ──
     if (resource === "health") {
@@ -282,16 +403,96 @@ async function handleStandaloneRequest(
             return ok(computeDashboardData(store));
         }
         if (sub1 === "sales") {
-            const days = 14;
-            const series = Array.from({ length: days }).map((_, idx) => {
-                const d = new Date();
-                d.setDate(d.getDate() - (days - 1 - idx));
-                const dateStr = d.toISOString().split("T")[0];
-                const dayOrders = store.orders.filter((o) => o.createdAt.startsWith(dateStr));
-                const revenue = dayOrders.reduce((s, o) => s + o.netAmount, 0) + (idx % 3 === 0 ? 18500 : 12200) + idx * 1400;
-                return { label: dateStr, date: dateStr, revenue, orders: Math.max(dayOrders.length, 2 + (idx % 4)) };
+            const fromParam = url.searchParams.get("from");
+            const toParam = url.searchParams.get("to");
+            const groupBy = url.searchParams.get("groupBy") || "day";
+
+            const endDate = toParam ? new Date(`${toParam.slice(0, 10)}T23:59:59.999Z`) : new Date();
+            const startDate = fromParam
+                ? new Date(`${fromParam.slice(0, 10)}T00:00:00.000Z`)
+                : new Date(endDate.getTime() - 13 * 86_400_000);
+
+            const fromStr = startDate.toISOString().split("T")[0];
+            const toStr = endDate.toISOString().split("T")[0];
+
+            const activeOrders = store.orders.filter((o) => {
+                if (o.status === "CANCELLED") return false;
+                const day = o.createdAt.slice(0, 10);
+                return day >= fromStr && day <= toStr;
             });
-            return ok({ series, data: series, totalRevenue: series.reduce((s, r) => s + r.revenue, 0) });
+
+            const grouped = new Map<string, { label: string; date: string; revenue: number; orders: number }>();
+
+            if (groupBy === "product" || groupBy === "category") {
+                const productById = new Map(store.products.map((p) => [p.id, p]));
+                for (const order of activeOrders) {
+                    const seenKeys = new Set<string>();
+                    for (const item of order.items) {
+                        const prod = productById.get(item.productId);
+                        const key =
+                            groupBy === "category"
+                                ? prod?.category || "Other"
+                                : item.productName || prod?.name || "Unknown";
+                        const cur = grouped.get(key) ?? { label: key, date: key, revenue: 0, orders: 0 };
+                        cur.revenue += Number(item.totalAmount ?? item.total ?? 0);
+                        if (!seenKeys.has(key)) {
+                            cur.orders += 1;
+                            seenKeys.add(key);
+                        }
+                        grouped.set(key, cur);
+                    }
+                }
+            } else if (groupBy === "customer" || groupBy === "region") {
+                for (const order of activeOrders) {
+                    const key =
+                        groupBy === "customer"
+                            ? order.customer?.name || "Unknown"
+                            : order.customer?.city || "Unknown";
+                    const cur = grouped.get(key) ?? { label: key, date: key, revenue: 0, orders: 0 };
+                    cur.revenue += Number(order.netAmount || 0);
+                    cur.orders += 1;
+                    grouped.set(key, cur);
+                }
+            } else {
+                for (const order of activeOrders) {
+                    let key = order.createdAt.slice(0, 10);
+                    if (groupBy === "week") {
+                        const d = new Date(order.createdAt);
+                        d.setDate(d.getDate() - d.getDay());
+                        key = d.toISOString().split("T")[0];
+                    } else if (groupBy === "month") {
+                        key = order.createdAt.slice(0, 7);
+                    }
+                    const cur = grouped.get(key) ?? { label: key, date: key, revenue: 0, orders: 0 };
+                    cur.revenue += Number(order.netAmount || 0);
+                    cur.orders += 1;
+                    grouped.set(key, cur);
+                }
+
+                if (groupBy === "day") {
+                    const cursor = new Date(`${fromStr}T00:00:00.000Z`);
+                    const limit = new Date(`${toStr}T00:00:00.000Z`);
+                    let guard = 0;
+                    while (cursor <= limit && guard < 366) {
+                        const dateStr = cursor.toISOString().split("T")[0];
+                        if (!grouped.has(dateStr)) {
+                            grouped.set(dateStr, { label: dateStr, date: dateStr, revenue: 0, orders: 0 });
+                        }
+                        cursor.setUTCDate(cursor.getUTCDate() + 1);
+                        guard += 1;
+                    }
+                }
+            }
+
+            let series = Array.from(grouped.values());
+            if (groupBy === "day" || groupBy === "week" || groupBy === "month") {
+                series = series.sort((a, b) => a.label.localeCompare(b.label));
+            } else {
+                series = series.sort((a, b) => b.revenue - a.revenue).slice(0, 10);
+            }
+
+            const totalRevenue = series.reduce((s, r) => s + r.revenue, 0);
+            return ok({ series, data: series, totalRevenue, total: totalRevenue });
         }
         return ok({ summary: {}, items: [], series: [] });
     }
@@ -299,6 +500,9 @@ async function handleStandaloneRequest(
     // ── CUSTOMERS (/api/v1/customers/*) ──
     if (resource === "customers") {
         if (!sub1 && method === "GET") {
+            for (const c of store.customers) {
+                c.paymentScore = computeCustomerPaymentScore(store, c);
+            }
             const search = (url.searchParams.get("search") || "").trim().toLowerCase();
             const filtered = search
                 ? store.customers.filter(
@@ -341,9 +545,35 @@ async function handleStandaloneRequest(
         }
 
         const customer = store.customers.find((c) => c.id === sub1);
+        if (customer) {
+            customer.paymentScore = computeCustomerPaymentScore(store, customer);
+        }
         if (sub1 && !sub2) {
             if (!customer) return fail("Customer not found", 404);
-            if (method === "GET") return ok(customer);
+            if (method === "GET") {
+                const custOrders = store.orders.filter((o) => o.customerId === sub1 && o.status !== "CANCELLED");
+                const custPayments = store.payments.filter((p) => p.customerId === sub1);
+                const totalRevenue = custOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
+                const totalPaid = custPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+                return ok({
+                    customer: { tier: "BRONZE", ...customer },
+                    stats: {
+                        totalOrders: custOrders.length,
+                        totalRevenue,
+                        totalPaid,
+                        outstanding: customer.outstandingAmount,
+                        avgOrderValue: custOrders.length > 0 ? totalRevenue / custOrders.length : 0,
+                    },
+                    recentOrders: custOrders.slice(0, 10),
+                    paymentSummary: {
+                        current: customer.outstandingAmount,
+                        overdue30: 0,
+                        overdue60: 0,
+                        overdue90: 0,
+                    },
+                    recentPayments: custPayments.slice(0, 10),
+                });
+            }
             if (method === "PATCH" || method === "PUT") {
                 const body = await readJson(req);
                 Object.assign(customer, body);
@@ -366,12 +596,22 @@ async function handleStandaloneRequest(
                 running += t.direction === "DEBIT" ? t.amount : -t.amount;
                 return { ...t, runningBalance: running };
             });
+            const totalDebits = txs.filter((t) => t.direction === "DEBIT").reduce((s, t) => s + t.amount, 0);
+            const totalCredits = txs.filter((t) => t.direction === "CREDIT").reduce((s, t) => s + t.amount, 0);
+            const closingBalance = customer?.outstandingAmount ?? running;
             return ok({
                 customer,
                 openingBalance: 0,
-                closingBalance: customer?.outstandingAmount ?? running,
-                totalDebits: txs.filter((t) => t.direction === "DEBIT").reduce((s, t) => s + t.amount, 0),
-                totalCredits: txs.filter((t) => t.direction === "CREDIT").reduce((s, t) => s + t.amount, 0),
+                closingBalance,
+                totalDebits,
+                totalCredits,
+                summary: {
+                    openingBalance: 0,
+                    totalDebits,
+                    totalCredits,
+                    netBalance: closingBalance,
+                    closingBalance,
+                },
                 entries,
                 transactions: entries,
             });
@@ -410,10 +650,19 @@ async function handleStandaloneRequest(
         }
 
         if (sub1 && sub2 === "credit-score") {
+            if (!customer) return fail("Customer not found", 404);
+            const score = computeCustomerPaymentScore(store, customer);
+            customer.paymentScore = score;
+            const band = score >= 80 ? "GREEN" : score >= 60 ? "YELLOW" : score >= 40 ? "ORANGE" : "RED";
             return ok({
-                score: customer?.paymentScore ?? 85,
-                tier: (customer?.paymentScore ?? 85) >= 85 ? "GOLD" : "SILVER",
-                factors: ["Consistent UPI settlements", "Zero bounced cheques"],
+                score,
+                band,
+                explanation: `Payment score of ${score} indicates ${band.toLowerCase()} risk. Outstanding ₹${customer.outstandingAmount.toLocaleString("en-IN")} vs credit limit ₹${customer.creditLimit.toLocaleString("en-IN")}.`,
+                recommendation:
+                    score < 60
+                        ? "Receivables exceed safe credit thresholds or carry aging debt. Request advance/partial settlement before new orders."
+                        : "Customer in good standing. Normal credit terms applicable.",
+                history: [],
             });
         }
 
@@ -589,6 +838,7 @@ async function handleStandaloneRequest(
         if (!sub1 && method === "POST") {
             const body = await readJson(req);
             const customer = store.customers.find((c) => c.id === body.customerId) ?? store.customers[0];
+            if (!customer) return fail("Customer not found", 400);
             const rawItems = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
             const orderType = String(body.orderType || "B2B");
 
@@ -734,7 +984,11 @@ async function handleStandaloneRequest(
             return ok(inv);
         }
         if (sub1 && sub2 === "pdf") return ok({ url: `/invoices/${sub1}`, generated: true });
-        if (sub1 && sub2 === "payment-link") return ok({ paymentLink: `upi://pay?pa=sharmadistro@icici&am=${inv?.balanceAmount ?? 0}` });
+        if (sub1 && sub2 === "payment-link") {
+            const { org } = findUserByToken(store, authHeader);
+            const upiId = typeof org.settings?.upiId === "string" ? org.settings.upiId : "";
+            return ok({ paymentLink: upiId ? `upi://pay?pa=${upiId}&am=${inv?.balanceAmount ?? 0}` : "" });
+        }
         if (sub1 && sub2 === "send") return ok({ sent: true, message: "Invoice sent to customer." });
         if (sub1 && sub2 === "e-invoice") return ok({ irn: `IRN${Date.now()}`, status: "GENERATED" });
     }
@@ -747,6 +1001,7 @@ async function handleStandaloneRequest(
         if (!sub1 && method === "POST") {
             const body = await readJson(req);
             const customer = store.customers.find((c) => c.id === body.customerId) ?? store.customers[0];
+            if (!customer) return fail("Customer not found", 400);
             const amount = Number(body.amount || 0);
             const seq = store.sequences.payment++;
             const now = new Date().toISOString();
@@ -861,6 +1116,7 @@ async function handleStandaloneRequest(
         if (!sub1 && method === "POST") {
             const body = await readJson(req);
             const sup = store.suppliers.find((s) => s.id === body.supplierId) ?? store.suppliers[0];
+            if (!sup) return fail("Supplier not found", 400);
             const rawItems = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
             const items = rawItems.map((it, idx) => {
                 const prod = store.products.find((item) => item.id === it.productId);
@@ -961,25 +1217,31 @@ async function handleStandaloneRequest(
     // ── REPORTS & TALLY ──
     if (resource === "reports") {
         if (sub1 === "commissions") {
-            const totalSales = store.orders.reduce((s, o) => s + o.netAmount, 0) + 165000;
+            const activeOrders = store.orders.filter((o) => o.status !== "CANCELLED");
+            const totalSales = activeOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
             const totalCommissions = Math.round(totalSales * 0.02);
+            const target = 300000;
+            const salesmen =
+                activeOrders.length > 0
+                    ? [
+                          {
+                              salesmanId: "s-1",
+                              name: "Vikram Patil",
+                              territory: "Pune Central & PCMC",
+                              orderCount: activeOrders.length,
+                              totalSales,
+                              target,
+                              targetMonthly: target,
+                              achievement: Number(((totalSales / target) * 100).toFixed(1)),
+                              totalCommission: totalCommissions,
+                          },
+                      ]
+                    : [];
             return ok({
                 totalSales,
                 totalCommissions,
-                salesmen: [
-                    {
-                        salesmanId: "s-1",
-                        name: "Vikram Patil",
-                        territory: "Pune Central & PCMC",
-                        orderCount: store.orders.length + 16,
-                        totalSales,
-                        target: 300000,
-                        targetMonthly: 300000,
-                        achievement: Number(((totalSales / 300000) * 100).toFixed(1)),
-                        totalCommission: totalCommissions,
-                    },
-                ],
-                summary: { totalSales, totalCommission: totalCommissions, activeSalesmen: 1 },
+                salesmen,
+                summary: { totalSales, totalCommission: totalCommissions, activeSalesmen: salesmen.length },
             });
         }
         if (sub1 === "aging") {
@@ -995,10 +1257,15 @@ async function handleStandaloneRequest(
 
     if (resource === "tally") {
         if (sub1 === "config") {
-            return ok({ companyName: "Sharma FMCG Distributors FY26-27", syncMode: "XML_RPC", connected: true });
+            const { org } = findUserByToken(store, authHeader);
+            return ok({ companyName: `${org.name} FY26-27`, syncMode: "XML_RPC", connected: true });
         }
         if (sub1 === "summary") {
-            return ok({ pendingVouchers: store.orders.length, syncedVouchers: 48, lastSyncedAt: new Date().toISOString() });
+            return ok({
+                pendingVouchers: store.orders.filter((o) => o.status !== "CANCELLED").length,
+                syncedVouchers: store.invoices.length,
+                lastSyncedAt: new Date().toISOString(),
+            });
         }
         if (sub1 === "pending") {
             return ok({ vouchers: store.orders.map((o) => ({ id: o.id, number: o.orderNumber, amount: o.netAmount, party: o.customer.name, date: o.createdAt })) });
@@ -1029,8 +1296,31 @@ async function handleStandaloneRequest(
     }
 
     if (resource === "users") {
+        const { user: currentUser, org } = findUserByToken(store, authHeader);
         if (method === "GET") {
-            return ok(Array.from(store.users.values()).map(sanitizeUser));
+            return ok(
+                Array.from(store.users.values())
+                    .filter((u) => u.orgId === org.id)
+                    .map(sanitizeUser)
+            );
+        }
+        if (method === "PATCH") {
+            const body = await readJson(req);
+            const target =
+                !sub1 || sub1 === "me"
+                    ? currentUser
+                    : Array.from(store.users.values()).find((u) => u.id === sub1 && u.orgId === org.id);
+            if (!target) return fail("User not found", 404);
+            if (typeof body.firstName === "string" && body.firstName.trim()) {
+                target.firstName = body.firstName.trim();
+            }
+            if ("lastName" in body) {
+                target.lastName = typeof body.lastName === "string" && body.lastName.trim() ? body.lastName.trim() : undefined;
+            }
+            if ("phone" in body) {
+                target.phone = typeof body.phone === "string" && body.phone.trim() ? body.phone.trim() : undefined;
+            }
+            return ok(sanitizeUser(target));
         }
         return ok({ updated: true });
     }
@@ -1199,7 +1489,14 @@ async function handleStandaloneRequest(
             });
         }
         if (portalAction === "auth") {
-            const cust = store.customers[0];
+            const body = method === "POST" ? await readJson(req) : {};
+            const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+            const cust =
+                (phone ? store.customers.find((c) => c.phone === phone || c.whatsappNumber === phone) : undefined) ??
+                store.customers[0];
+            if (!cust) {
+                return fail("No customer account found. Add a customer in the dashboard first.", 404);
+            }
             const token = `portal_${crypto.randomBytes(12).toString("hex")}`;
             store.portalTokens.set(token, { customerId: cust.id, orgId: org.id });
             return ok({
@@ -1224,6 +1521,9 @@ async function handleStandaloneRequest(
             if (method === "POST") {
                 const body = await readJson(req);
                 const cust = store.customers[0];
+                if (!cust) {
+                    return fail("No customer account found. Add a customer in the dashboard first.", 400);
+                }
                 const rawItems = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
                 let total = 0;
                 const items: StoredOrderItem[] = rawItems.map((it, idx) => {
@@ -1272,16 +1572,29 @@ async function handleStandaloneRequest(
         }
         if (portalAction === "ledger" || portalAction === "profile") {
             const cust = store.customers[0];
+            if (!cust) {
+                return ok({
+                    customer: null,
+                    summary: { totalBilled: 0, totalPaid: 0, outstandingBalance: 0, creditLimit: 0 },
+                    transactions: [],
+                    recentOrders: [],
+                });
+            }
+            const custOrders = store.orders.filter((o) => o.customerId === cust.id && o.status !== "CANCELLED");
+            const totalBilled = custOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
+            const totalPaid = store.payments
+                .filter((p) => p.customerId === cust.id)
+                .reduce((s, p) => s + Number(p.amount || 0), 0);
             return ok({
                 customer: cust,
                 summary: {
-                    totalBilled: 85000,
-                    totalPaid: 85000 - cust.outstandingAmount,
+                    totalBilled,
+                    totalPaid,
                     outstandingBalance: cust.outstandingAmount,
                     creditLimit: cust.creditLimit,
                 },
                 transactions: store.transactions.filter((t) => t.customerId === cust.id),
-                recentOrders: store.orders.filter((o) => o.customerId === cust.id).slice(0, 5),
+                recentOrders: custOrders.slice(0, 5),
             });
         }
     }
@@ -1298,6 +1611,37 @@ async function handleStandaloneRequest(
         }
         if (method === "POST") {
             return ok({ saved: true, message: "Store GPS coordinates updated." });
+        }
+    }
+
+    // ── NOTIFICATIONS & WEB PUSH (/api/v1/notifications/*) ──
+    if (resource === "notifications") {
+        if (sub1 === "vapid-public-key" && method === "GET") {
+            const publicKey =
+                process.env.VAPID_PUBLIC_KEY ||
+                process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+                DEFAULT_VAPID_PUBLIC_KEY;
+            return ok({ publicKey });
+        }
+        if (sub1 === "push-subscription") {
+            if (method === "POST") {
+                const body = await readJson(req);
+                const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+                if (!endpoint) return fail("Push subscription endpoint is required.", 400);
+                return ok({ subscribed: true });
+            }
+            if (method === "DELETE") {
+                return ok({ unsubscribed: true });
+            }
+        }
+        if (sub1 === "test-push" && method === "POST") {
+            return ok({ sent: true, message: "Test notification dispatched." });
+        }
+        if (sub1 && sub2 === "read" && method === "PATCH") {
+            return ok({ updated: true });
+        }
+        if (!sub1 && method === "GET") {
+            return ok([]);
         }
     }
 

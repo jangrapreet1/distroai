@@ -42,14 +42,21 @@ export function useWebPush() {
 
         if (supported) {
             setPermission(Notification.permission);
-            navigator.serviceWorker.ready
-                .then((reg) => reg.pushManager.getSubscription())
-                .then((sub) => {
-                    setIsSubscribed(!!sub);
-                })
-                .catch(() => {
-                    setIsSubscribed(false);
-                });
+            const checkSubscription = async () => {
+                if (typeof navigator.serviceWorker.getRegistration === "function") {
+                    const existingReg = await navigator.serviceWorker.getRegistration();
+                    if (!existingReg) {
+                        setIsSubscribed(false);
+                        return;
+                    }
+                }
+                const reg = await navigator.serviceWorker.ready;
+                const sub = await reg.pushManager.getSubscription();
+                setIsSubscribed(!!sub);
+            };
+            checkSubscription().catch(() => {
+                setIsSubscribed(false);
+            });
         }
     }, []);
 
@@ -75,18 +82,27 @@ export function useWebPush() {
             }
 
             // 2. Fetch VAPID public key from backend
-            const keyRes = await apiClient.get<{ publicKey: string }>(
+            const keyRes = await apiClient.get<{ publicKey?: string; data?: { publicKey?: string } }>(
                 "/api/v1/notifications/vapid-public-key"
             );
             const vapidPublicKey =
                 keyRes.data?.publicKey ||
+                keyRes.data?.data?.publicKey ||
                 (keyRes as unknown as { publicKey?: string }).publicKey;
 
             if (!vapidPublicKey) {
-                throw new Error("Failed to retrieve push encryption key.");
+                toast.error("Push notifications are not configured on the server yet.");
+                return false;
             }
 
             // 3. Register push subscription with Service Worker
+            if (typeof navigator.serviceWorker.getRegistration === "function") {
+                const activeReg = await navigator.serviceWorker.getRegistration();
+                if (!activeReg) {
+                    toast.error("Push notifications require an active Service Worker (available in production/HTTPS builds).");
+                    return false;
+                }
+            }
             const reg = await navigator.serviceWorker.ready;
             const convertedKey = urlBase64ToUint8Array(vapidPublicKey);
 
@@ -116,7 +132,7 @@ export function useWebPush() {
             );
             return true;
         } catch (err: unknown) {
-            console.error("Push subscription error:", err);
+            console.warn("Push subscription error:", err);
             const errObj = err as { response?: { data?: { message?: string } }; message?: string };
             toast.error(errObj?.response?.data?.message || errObj?.message || "Failed to enable notifications");
             return false;
@@ -140,7 +156,7 @@ export function useWebPush() {
             toast.success("Push notifications disabled for this device.");
             return true;
         } catch (err: unknown) {
-            console.error("Push unsubscribe error:", err);
+            console.warn("Push unsubscribe error:", err);
             toast.error("Failed to disable push notifications");
             return false;
         } finally {

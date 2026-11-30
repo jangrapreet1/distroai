@@ -124,4 +124,19 @@ describe("useWebPush hook", () => {
             expect.stringContaining("Test notification sent")
         );
     });
+
+    it("handles missing push key or missing dev service worker without crashing", async () => {
+        (apiClient.get as jest.Mock).mockResolvedValueOnce({ data: {} });
+
+        const { result } = renderHook(() => useWebPush());
+        let ok = true;
+        await act(async () => {
+            ok = await result.current.subscribe();
+        });
+
+        expect(ok).toBe(false);
+        expect(toast.error).toHaveBeenCalledWith(
+            expect.stringContaining("not configured")
+        );
+    });
 });

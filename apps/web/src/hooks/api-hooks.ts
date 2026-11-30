@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import apiClient, { getApiError } from "@/lib/api-client";
+import { useAuthStore } from "@/stores/auth.store";
 import type {
     CustomerLedgerResponse,
     LedgerEntryWithBalance,
@@ -461,7 +462,19 @@ export function useUpdateOrg() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (data: Record<string, unknown>) => apiClient.patch("/api/v1/org", data).then((r) => r.data),
-        onSuccess: () => { qc.invalidateQueries({ queryKey: ["org"] }); toast.success("Organization updated"); },
+        onSuccess: (res, variables) => {
+            const updated = res?.data ?? res;
+            const patch: Record<string, string> = {};
+            for (const key of ["name", "plan", "phone", "city", "state", "gstNumber", "businessType"] as const) {
+                const val = updated?.[key] ?? variables[key];
+                if (typeof val === "string" && val.length > 0) patch[key] = val;
+            }
+            if (Object.keys(patch).length > 0) {
+                useAuthStore.getState().updateOrg(patch);
+            }
+            qc.invalidateQueries({ queryKey: ["org"] });
+            toast.success("Organization updated");
+        },
         onError: (e) => toast.error(getApiError(e).message),
     });
 }
