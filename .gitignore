@@ -38,10 +38,11 @@ apps/web/test-results/
 apps/web/playwright-report/
 
 # Scratch test files at root
-create-*.ts
-test-*.ts
-test-*.js
-test*.ts
+/create-*.ts
+/test-*.ts
+/test-*.js
+/test*.ts
+/apps/api/test-render-rtk.ts
 
 # Build logs
 *.log
