@@ -2,6 +2,14 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import type { AiQueryHistoryItem, DashboardAnalytics } from "@distroai/types";
+import type {
+    CustomerTransactionType,
+    FormattedLedgerAuditLog,
+    LedgerAuditChange,
+    LedgerEntryWithBalance,
+    LedgerSummary,
+    RTKStatementData,
+} from "@/types/customer-transactions";
 
 export interface StoredUser {
     id: string;
@@ -71,7 +79,10 @@ export interface StoredProduct {
     isActive: boolean;
     isDraft: boolean;
     description?: string;
+    imageUrl?: string;
+    imageUrls?: string[];
     hasVariants?: boolean;
+    variantAttributes?: Array<Record<string, unknown>>;
     variants?: Array<Record<string, unknown>>;
     createdAt: string;
 }
@@ -204,15 +215,66 @@ export interface StoredExpense {
 export interface StoredTransaction {
     id: string;
     customerId: string;
-    type: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE" | "OPENING_BALANCE";
+    type: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE" | "OPENING_BALANCE" | "SALE" | "RETURN" | "ADJUSTMENT";
     amount: number;
     direction: "DEBIT" | "CREDIT";
     date: string;
     reference?: string;
     description: string;
     paymentMethod?: string;
+    notes?: string;
+    createdAt: string;
+    updatedAt?: string;
+}
+
+export interface StoredSupplierPayment {
+    id: string;
+    supplierId: string;
+    purchaseOrderId?: string;
+    amount: number;
+    date: string;
+    paymentMethod: string;
+    notes?: string;
     createdAt: string;
 }
+
+export interface SupplierStatementRow {
+    date: string;
+    itemName: string;
+    quantity: number | null;
+    cost: number | null;
+    worth: number | null;
+    returned: number | null;
+    amountPaid: number | null;
+    balance: number;
+    poNumber?: string;
+    type: "PURCHASE_ITEM" | "PAYMENT";
+}
+
+export interface SupplierStatementData {
+    organization: {
+        name: string;
+        address?: string | null;
+        city?: string | null;
+        state?: string | null;
+        gstin?: string | null;
+    };
+    supplier: {
+        id: string;
+        name: string;
+        phone?: string | null;
+    };
+    statementDate: string;
+    rows: SupplierStatementRow[];
+    summary: {
+        totalWorth: number;
+        totalReturned: number;
+        totalPaid: number;
+        balance: number;
+    };
+}
+
+export type StoredLedgerAuditLog = FormattedLedgerAuditLog & { customerId: string };
 
 export interface StandaloneStore {
     orgs: Map<string, StoredOrg>;
@@ -226,9 +288,11 @@ export interface StandaloneStore {
     invoices: StoredInvoice[];
     payments: StoredPayment[];
     suppliers: StoredSupplier[];
+    supplierPayments: StoredSupplierPayment[];
     purchaseOrders: StoredPurchaseOrder[];
     expenses: StoredExpense[];
     transactions: StoredTransaction[];
+    ledgerAuditLogs: StoredLedgerAuditLog[];
     creditNotes: Array<Record<string, unknown>>;
     aiSessions: Array<{ id: string; title: string; updatedAt: string; messages: Array<{ id: string; role: string; content: string; createdAt: string }> }>;
     aiHistory: AiQueryHistoryItem[];
@@ -741,9 +805,11 @@ function createInitialStore(): StandaloneStore {
         invoices,
         payments,
         suppliers,
+        supplierPayments: [],
         purchaseOrders,
         expenses,
         transactions,
+        ledgerAuditLogs: [],
         creditNotes: [],
         aiSessions: [
             {
@@ -782,9 +848,11 @@ export interface SerializedStandaloneStore {
     invoices: StoredInvoice[];
     payments: StoredPayment[];
     suppliers: StoredSupplier[];
+    supplierPayments?: StoredSupplierPayment[];
     purchaseOrders: StoredPurchaseOrder[];
     expenses: StoredExpense[];
     transactions: StoredTransaction[];
+    ledgerAuditLogs?: StoredLedgerAuditLog[];
     creditNotes: Array<Record<string, unknown>>;
     aiSessions: StandaloneStore["aiSessions"];
     aiHistory: AiQueryHistoryItem[];
@@ -814,9 +882,11 @@ export function serializeStandaloneStore(store: StandaloneStore): SerializedStan
         invoices: store.invoices,
         payments: store.payments,
         suppliers: store.suppliers,
+        supplierPayments: store.supplierPayments,
         purchaseOrders: store.purchaseOrders,
         expenses: store.expenses,
         transactions: store.transactions,
+        ledgerAuditLogs: store.ledgerAuditLogs,
         creditNotes: store.creditNotes,
         aiSessions: store.aiSessions,
         aiHistory: store.aiHistory,
@@ -844,9 +914,11 @@ export function deserializeStandaloneStore(raw: unknown): StandaloneStore | null
         invoices: Array.isArray(data.invoices) ? data.invoices : base.invoices,
         payments: Array.isArray(data.payments) ? data.payments : base.payments,
         suppliers: Array.isArray(data.suppliers) ? data.suppliers : base.suppliers,
+        supplierPayments: Array.isArray(data.supplierPayments) ? data.supplierPayments : [],
         purchaseOrders: Array.isArray(data.purchaseOrders) ? data.purchaseOrders : base.purchaseOrders,
         expenses: Array.isArray(data.expenses) ? data.expenses : base.expenses,
         transactions: Array.isArray(data.transactions) ? data.transactions : base.transactions,
+        ledgerAuditLogs: Array.isArray(data.ledgerAuditLogs) ? data.ledgerAuditLogs : [],
         creditNotes: Array.isArray(data.creditNotes) ? data.creditNotes : base.creditNotes,
         aiSessions: Array.isArray(data.aiSessions) ? data.aiSessions : base.aiSessions,
         aiHistory: Array.isArray(data.aiHistory) ? data.aiHistory : base.aiHistory,
@@ -891,6 +963,8 @@ export function getStandaloneStore(): StandaloneStore {
     }
     const store = g[globalStoreKey]!;
     if (!Array.isArray(store.aiHistory)) store.aiHistory = [];
+    if (!Array.isArray(store.supplierPayments)) store.supplierPayments = [];
+    if (!Array.isArray(store.ledgerAuditLogs)) store.ledgerAuditLogs = [];
     if (typeof store.aiUsageCount !== "number") store.aiUsageCount = 18;
     return store;
 }
@@ -1077,6 +1151,350 @@ export function computeCustomerPaymentScore(store: StandaloneStore, customer: St
     return Math.max(15, Math.min(98, Math.round(score)));
 }
 
+function normalizeLedgerType(t: StoredTransaction): CustomerTransactionType {
+    if (t.type === "PAYMENT") return "PAYMENT";
+    if (t.type === "RETURN" || t.type === "CREDIT_NOTE") return "RETURN";
+    if (t.type === "ADJUSTMENT" || t.type === "DEBIT_NOTE") return "ADJUSTMENT";
+    return "SALE";
+}
+
+function sortTransactionsChronologically(txs: StoredTransaction[]): StoredTransaction[] {
+    return [...txs].sort((a, b) => {
+        const da = (a.date || "").slice(0, 10);
+        const db = (b.date || "").slice(0, 10);
+        if (da !== db) return da.localeCompare(db);
+        const ca = a.createdAt || "";
+        const cb = b.createdAt || "";
+        if (ca !== cb) return ca.localeCompare(cb);
+        return (a.id || "").localeCompare(b.id || "");
+    });
+}
+
+export function recalculateCustomerBalance(store: StandaloneStore, customerId: string): number {
+    const customer = store.customers.find((c) => c.id === customerId);
+    const ordered = sortTransactionsChronologically(
+        store.transactions.filter((t) => t.customerId === customerId)
+    );
+    let net = 0;
+    for (const tx of ordered) {
+        const amt = Number(tx.amount || 0);
+        net = Math.round((net + (tx.direction === "CREDIT" ? -amt : amt)) * 100) / 100;
+    }
+    if (customer) {
+        customer.outstandingAmount = net;
+        customer.paymentScore = computeCustomerPaymentScore(store, customer);
+    }
+    return net;
+}
+
+export function buildCustomerLedger(
+    store: StandaloneStore,
+    customerId: string,
+    filters?: { startDate?: string | null; endDate?: string | null; type?: string | null }
+): { entries: LedgerEntryWithBalance[]; summary: LedgerSummary; openingBalance: number; closingBalance: number } {
+    const customer = store.customers.find((c) => c.id === customerId);
+    const ordered = sortTransactionsChronologically(
+        store.transactions.filter((t) => t.customerId === customerId)
+    );
+
+    let running = 0;
+    const withRunning: LedgerEntryWithBalance[] = ordered.map((t) => {
+        const amt = Number(t.amount || 0);
+        const delta = t.direction === "CREDIT" ? -amt : amt;
+        running = Math.round((running + delta) * 100) / 100;
+        const ledgerType = normalizeLedgerType(t);
+        const signedAmount = ledgerType === "ADJUSTMENT" ? delta : amt;
+        return {
+            id: t.id,
+            date: (t.date || "").slice(0, 10),
+            type: ledgerType,
+            description: t.description,
+            amount: signedAmount,
+            runningBalance: running,
+            paymentMethod: (t.paymentMethod as LedgerEntryWithBalance["paymentMethod"]) ?? null,
+            reference: t.reference ?? null,
+            notes: t.notes ?? null,
+            createdAt: t.createdAt,
+            updatedAt: t.updatedAt,
+            items: [],
+        };
+    });
+
+    const start = filters?.startDate?.trim() || "";
+    const end = filters?.endDate?.trim() || "";
+    const typeFilter = filters?.type?.trim().toUpperCase() || "";
+
+    const filtered = withRunning.filter((e) => {
+        if (start && e.date < start) return false;
+        if (end && e.date > end) return false;
+        if (typeFilter && typeFilter !== "ALL" && e.type !== typeFilter) return false;
+        return true;
+    });
+
+    let totalGoodsGiven = 0;
+    let totalGoodsReturned = 0;
+    let totalPaymentsReceived = 0;
+    let totalAdjustments = 0;
+    for (const e of filtered) {
+        if (e.type === "SALE") totalGoodsGiven += Math.abs(e.amount);
+        else if (e.type === "RETURN") totalGoodsReturned += Math.abs(e.amount);
+        else if (e.type === "PAYMENT") totalPaymentsReceived += Math.abs(e.amount);
+        else totalAdjustments += e.amount;
+    }
+
+    const closingBalance = filtered.length > 0 ? filtered[filtered.length - 1].runningBalance : customer?.outstandingAmount ?? 0;
+    const summary: LedgerSummary = {
+        totalGoodsGiven: Math.round(totalGoodsGiven * 100) / 100,
+        totalGoodsReturned: Math.round(totalGoodsReturned * 100) / 100,
+        totalPaymentsReceived: Math.round(totalPaymentsReceived * 100) / 100,
+        totalAdjustments: Math.round(totalAdjustments * 100) / 100,
+        netBalance: Math.round((totalGoodsGiven - totalGoodsReturned - totalPaymentsReceived + totalAdjustments) * 100) / 100,
+        openingBalance: 0,
+        closingBalance,
+        transactionCount: filtered.length,
+    };
+
+    return { entries: filtered, summary, openingBalance: 0, closingBalance };
+}
+
+export function buildCustomerStatement(
+    store: StandaloneStore,
+    org: StoredOrg,
+    customerId: string,
+    filters?: { startDate?: string | null; endDate?: string | null }
+): RTKStatementData | null {
+    const customer = store.customers.find((c) => c.id === customerId);
+    if (!customer) return null;
+
+    const { entries, summary } = buildCustomerLedger(store, customerId, filters);
+    const rows: RTKStatementData["rows"] = entries.map((e) => ({
+        date: e.date,
+        particulars: e.description || e.type,
+        goodsGivenAmount: e.type === "SALE" || (e.type === "ADJUSTMENT" && e.amount > 0) ? Math.abs(e.amount) : null,
+        returnedAmount: e.type === "RETURN" ? Math.abs(e.amount) : null,
+        paymentReceivedAmount:
+            e.type === "PAYMENT" || (e.type === "ADJUSTMENT" && e.amount < 0) ? Math.abs(e.amount) : null,
+        runningBalance: e.runningBalance,
+        rawType: e.type,
+    }));
+
+    return {
+        organization: {
+            name: org.name,
+            address: org.address ?? null,
+            city: org.city ?? null,
+            state: org.state ?? null,
+            phone: org.phone ?? null,
+            gstin: org.gstNumber ?? null,
+        },
+        customer: {
+            id: customer.id,
+            name: customer.name,
+            phone: customer.phone ?? null,
+            city: customer.city ?? null,
+            address: customer.fullAddress ?? null,
+        },
+        statementDate: new Date().toISOString().split("T")[0],
+        rows,
+        summary,
+    };
+}
+
+export function recordLedgerAuditLog(
+    store: StandaloneStore,
+    params: {
+        customerId: string;
+        action: "CREATE" | "UPDATE" | "DELETE" | "IMPORT";
+        transaction: StoredTransaction;
+        user: StoredUser;
+        summary: string;
+        changes?: LedgerAuditChange[];
+    }
+): StoredLedgerAuditLog {
+    if (!Array.isArray(store.ledgerAuditLogs)) store.ledgerAuditLogs = [];
+    const userName = [params.user.firstName, params.user.lastName].filter(Boolean).join(" ").trim() || params.user.email;
+    const entry: StoredLedgerAuditLog = {
+        id: `log-${crypto.randomBytes(4).toString("hex")}`,
+        customerId: params.customerId,
+        action: params.action,
+        entityType: "CustomerTransaction",
+        entityId: params.transaction.id,
+        createdAt: new Date().toISOString(),
+        user: {
+            id: params.user.id,
+            name: userName,
+            email: params.user.email,
+        },
+        summary: params.summary,
+        changes: params.changes ?? [],
+        transactionSnapshot: {
+            date: params.transaction.date,
+            type: params.transaction.type,
+            amount: params.transaction.amount,
+            description: params.transaction.description,
+        },
+    };
+    store.ledgerAuditLogs.unshift(entry);
+    return entry;
+}
+
+export function recalculateSupplierBalance(store: StandaloneStore, supplierId: string): number {
+    const supplier = store.suppliers.find((s) => s.id === supplierId);
+    if (!supplier) return 0;
+
+    let totalWorth = 0;
+    for (const po of store.purchaseOrders) {
+        if (po.supplierId !== supplierId || po.status === "CANCELLED") continue;
+        for (const it of po.items) {
+            const receivedQty =
+                po.status === "RECEIVED" && (!it.receivedQty || it.receivedQty <= 0)
+                    ? Number(it.quantity || 0)
+                    : Number(it.receivedQty || 0);
+            if (receivedQty > 0) {
+                totalWorth += receivedQty * Number(it.price || 0);
+            }
+        }
+    }
+
+    const totalPaid = (store.supplierPayments || [])
+        .filter((p) => p.supplierId === supplierId)
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
+
+    const balance = Math.round((totalWorth - totalPaid) * 100) / 100;
+    supplier.outstandingBalance = balance;
+    return balance;
+}
+
+export function buildSupplierStatement(
+    store: StandaloneStore,
+    org: StoredOrg,
+    supplierId: string,
+    filters?: { startDate?: string | null; endDate?: string | null; statementDate?: string | null }
+): SupplierStatementData | null {
+    const supplier = store.suppliers.find((s) => s.id === supplierId);
+    if (!supplier) return null;
+
+    const rawEvents: Array<{
+        sortDate: string;
+        createdAt: string;
+        date: string;
+        itemName: string;
+        quantity: number | null;
+        cost: number | null;
+        worth: number | null;
+        returned: number | null;
+        amountPaid: number | null;
+        poNumber?: string;
+        type: "PURCHASE_ITEM" | "PAYMENT";
+    }> = [];
+
+    for (const po of store.purchaseOrders) {
+        if (po.supplierId !== supplierId || po.status === "CANCELLED") continue;
+        const poDate = (po.createdAt || new Date().toISOString()).slice(0, 10);
+        for (const it of po.items) {
+            const qty =
+                po.status === "RECEIVED" && (!it.receivedQty || it.receivedQty <= 0)
+                    ? Number(it.quantity || 0)
+                    : Number(it.receivedQty || 0);
+            const effectiveQty = qty > 0 ? qty : po.status === "ORDERED" ? 0 : 0;
+            if (effectiveQty <= 0) continue;
+            const prod = store.products.find((p) => p.id === it.productId);
+            const itemLabel = `${prod?.name || it.productName || "Item"} (${po.poNumber})`;
+            const worth = Math.round(effectiveQty * Number(it.price || 0) * 100) / 100;
+            rawEvents.push({
+                sortDate: poDate,
+                createdAt: po.createdAt,
+                date: poDate,
+                itemName: itemLabel,
+                quantity: effectiveQty,
+                cost: Number(it.price || 0),
+                worth,
+                returned: null,
+                amountPaid: null,
+                poNumber: po.poNumber,
+                type: "PURCHASE_ITEM",
+            });
+        }
+    }
+
+    for (const pay of store.supplierPayments || []) {
+        if (pay.supplierId !== supplierId) continue;
+        const payDate = (pay.date || pay.createdAt || new Date().toISOString()).slice(0, 10);
+        rawEvents.push({
+            sortDate: payDate,
+            createdAt: pay.createdAt,
+            date: payDate,
+            itemName: pay.notes ? `Payment (${pay.paymentMethod}) — ${pay.notes}` : `Payment (${pay.paymentMethod})`,
+            quantity: null,
+            cost: null,
+            worth: null,
+            returned: null,
+            amountPaid: Number(pay.amount || 0),
+            type: "PAYMENT",
+        });
+    }
+
+    rawEvents.sort((a, b) => a.sortDate.localeCompare(b.sortDate) || a.createdAt.localeCompare(b.createdAt));
+
+    const start = filters?.startDate ? filters.startDate.slice(0, 10) : null;
+    const end = filters?.endDate ? filters.endDate.slice(0, 10) : null;
+
+    let running = 0;
+    let totalWorth = 0;
+    let totalReturned = 0;
+    let totalPaid = 0;
+    const rows: SupplierStatementRow[] = [];
+
+    for (const ev of rawEvents) {
+        running = Math.round((running + (ev.worth ?? 0) - (ev.returned ?? 0) - (ev.amountPaid ?? 0)) * 100) / 100;
+        if (start && ev.date < start) continue;
+        if (end && ev.date > end) continue;
+        totalWorth += ev.worth ?? 0;
+        totalReturned += ev.returned ?? 0;
+        totalPaid += ev.amountPaid ?? 0;
+        rows.push({
+            date: ev.date,
+            itemName: ev.itemName,
+            quantity: ev.quantity,
+            cost: ev.cost,
+            worth: ev.worth,
+            returned: ev.returned,
+            amountPaid: ev.amountPaid,
+            balance: running,
+            poNumber: ev.poNumber,
+            type: ev.type,
+        });
+    }
+
+    totalWorth = Math.round(totalWorth * 100) / 100;
+    totalReturned = Math.round(totalReturned * 100) / 100;
+    totalPaid = Math.round(totalPaid * 100) / 100;
+    const balance = rows.length > 0 ? rows[rows.length - 1].balance : Math.round((totalWorth - totalReturned - totalPaid) * 100) / 100;
+
+    return {
+        organization: {
+            name: org.name,
+            address: org.address ?? null,
+            city: org.city ?? null,
+            state: org.state ?? null,
+            gstin: org.gstNumber ?? null,
+        },
+        supplier: {
+            id: supplier.id,
+            name: supplier.name,
+            phone: supplier.phone ?? null,
+        },
+        statementDate: filters?.statementDate || new Date().toISOString().split("T")[0],
+        rows,
+        summary: {
+            totalWorth,
+            totalReturned,
+            totalPaid,
+            balance,
+        },
+    };
+}
+
 export function computeDashboardData(store: StandaloneStore): DashboardAnalytics {
     for (const c of store.customers) {
         c.paymentScore = computeCustomerPaymentScore(store, c);
@@ -1087,7 +1505,11 @@ export function computeDashboardData(store: StandaloneStore): DashboardAnalytics
     const todayRevenue = todayOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
     const monthRevenue = activeOrders.reduce((s, o) => s + Number(o.netAmount || 0), 0);
     const totalOutstanding = store.customers.reduce((s, c) => s + Math.max(0, Number(c.outstandingAmount || 0)), 0);
-    const totalCredit = store.customers.reduce((s, c) => s + Number(c.creditLimit || 0), 0);
+    const totalCreditLimit = store.customers.reduce((s, c) => s + Math.max(0, Number(c.creditLimit || 0)), 0);
+    const totalAdvanceCredit = store.customers.reduce(
+        (s, c) => s + (Number(c.outstandingAmount || 0) < 0 ? Math.abs(Number(c.outstandingAmount || 0)) : 0),
+        0
+    );
     const lowStockCount = store.products.filter((p) => p.totalQuantity <= p.minStockLevel).length;
 
     const topProducts = store.products
@@ -1160,7 +1582,7 @@ export function computeDashboardData(store: StandaloneStore): DashboardAnalytics
     return {
         today: { revenue: todayRevenue, orders: todayOrders.length },
         thisMonth: { revenue: monthRevenue, orders: activeOrders.length },
-        collections: { totalOutstanding, totalCredit },
+        collections: { totalOutstanding, totalCredit: totalAdvanceCredit },
         inventory: { lowStockCount },
         topProducts,
         topCustomers,
@@ -1189,11 +1611,11 @@ export function computeDashboardData(store: StandaloneStore): DashboardAnalytics
             score:
                 store.customers.length === 0
                     ? 100
-                    : totalCredit > 0 && totalOutstanding > 0
-                      ? Math.max(50, Math.min(98, Math.round(100 - (totalOutstanding / totalCredit) * 45)))
+                    : totalCreditLimit > 0 && totalOutstanding > 0
+                      ? Math.max(50, Math.min(98, Math.round(100 - (totalOutstanding / totalCreditLimit) * 45)))
                       : avgCustomerScore,
             totalOutstanding,
-            totalCreditLimit: totalCredit,
+            totalCreditLimit,
             highRiskCount: store.customers.filter((c) => c.paymentScore < 50).length,
             avgDsoDays,
         },

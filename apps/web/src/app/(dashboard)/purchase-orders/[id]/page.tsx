@@ -31,7 +31,7 @@ export default function PurchaseOrderDetailPage() {
     const [receiveData, setReceiveData] = useState<Record<string, { qty: number, batchNumber: string, expiryDate: string }>>({});
 
     if (isLoading) return <div className="p-12 flex justify-center"><div className="w-8 h-8 rounded-full border-4 border-[var(--gold)] border-t-transparent animate-spin"></div></div>;
-    if (!po) return <div className="p-12 text-center text-[var(--test-muted)]">Purchase Order not found.</div>;
+    if (!po) return <div className="p-12 text-center text-[var(--text-muted)]">Purchase Order not found.</div>;
 
     const handleReceiveToggle = () => {
         if (!receiving) {
@@ -73,7 +73,7 @@ export default function PurchaseOrderDetailPage() {
 
     const supplierPhone = po.supplier?.phone;
     const itemsSummary = (po.items ?? [])
-        .map((it: any, idx: number) => `${idx + 1}. ${it.product?.name || "Item"} — ${it.quantity} ${it.unit || "pcs"} @ ₹${Number(it.price).toLocaleString("en-IN")}`)
+        .map((it: any, idx: number) => `${idx + 1}. ${it.product?.name || it.productName || "Item"} — ${it.orderedQty ?? it.quantity ?? 0} ${it.product?.unit || it.unit || "pcs"} @ ₹${Number(it.price || 0).toLocaleString("en-IN")}`)
         .join("\n");
 
     const poMessage = encodeURIComponent(
@@ -203,30 +203,35 @@ Please confirm receipt and dispatch schedule.`
                                 </thead>
                                 <tbody>
                                     {(po.items ?? []).map((item: any) => {
-                                        const p = item.product;
-                                        const hasSecondary = p.secondaryUnit && p.conversionFactor;
+                                        const p = item.product ?? {};
+                                        const productName = p.name || item.productName || "Item";
+                                        const productSku = p.sku || item.sku || "";
+                                        const unitLabel = p.unit || item.unit || "Pcs";
+                                        const hasSecondary = Boolean(p.secondaryUnit && p.conversionFactor);
+                                        const orderedQty = item.orderedQty ?? item.quantity ?? 0;
                                         const received = item.deliveredQty ?? item.receivedQty ?? 0;
                                         const pending = getPendingQty(item);
+                                        const itemTotal = item.totalAmount ?? item.total ?? (Number(item.price || 0) * orderedQty);
 
                                         return (
                                             <tr key={item.id} className="border-b border-[var(--border)]">
                                                 <td className="p-4">
-                                                    <p className="font-medium">{p.name}</p>
+                                                    <p className="font-medium">{productName}</p>
                                                     <p className="text-xs text-[var(--text-muted)]">
-                                                        SKU: {p.sku} {hasSecondary && `| 1 ${p.unit} = ${p.conversionFactor} ${p.secondaryUnit}`}
+                                                        {productSku ? `SKU: ${productSku}` : ""} {hasSecondary && `${productSku ? "| " : ""}1 ${unitLabel} = ${p.conversionFactor} ${p.secondaryUnit}`}
                                                     </p>
                                                 </td>
                                                 <td className="p-4 text-right">
-                                                    <div>{formatINR(item.price)}<span className="text-xs text-[var(--text-muted)]">/{p.unit}</span></div>
+                                                    <div>{formatINR(item.price)}<span className="text-xs text-[var(--text-muted)]">/{unitLabel}</span></div>
                                                     {hasSecondary && <div className="text-xs text-[var(--text-muted)]">{formatINR(item.price / p.conversionFactor)}/{p.secondaryUnit}</div>}
                                                 </td>
                                                 <td className="p-4 text-center font-bold text-[var(--text-primary)]">
-                                                    <div>{item.orderedQty} <span className="font-normal text-xs">{p.unit}</span></div>
-                                                    {hasSecondary && <div className="text-xs font-normal text-[var(--text-muted)]">{(item.orderedQty * p.conversionFactor).toFixed(2)} {p.secondaryUnit}</div>}
+                                                    <div>{orderedQty} <span className="font-normal text-xs">{unitLabel}</span></div>
+                                                    {hasSecondary && <div className="text-xs font-normal text-[var(--text-muted)]">{(orderedQty * p.conversionFactor).toFixed(2)} {p.secondaryUnit}</div>}
                                                 </td>
                                                 <td className="p-4 text-center">
-                                                    <div className={`font-bold ${received >= item.orderedQty ? "text-[var(--green-bright)]" : received > 0 ? "text-[var(--orange)]" : "text-[var(--text-muted)]"}`}>
-                                                        {received} <span className="font-normal text-xs">{p.unit}</span>
+                                                    <div className={`font-bold ${received >= orderedQty ? "text-[var(--green-bright)]" : received > 0 ? "text-[var(--orange)]" : "text-[var(--text-muted)]"}`}>
+                                                        {received} <span className="font-normal text-xs">{unitLabel}</span>
                                                     </div>
                                                     {hasSecondary && <div className="text-xs font-normal text-[var(--text-muted)]">{(received * p.conversionFactor).toFixed(2)} {p.secondaryUnit}</div>}
                                                 </td>
@@ -247,15 +252,15 @@ Please confirm receipt and dispatch schedule.`
                                                                 })}
                                                                 className="w-20 px-2 py-1 text-center font-bold text-sm rounded bg-[var(--bg-primary)] border border-[var(--gold)] text-[var(--gold)] focus:outline-none focus:ring-1 focus:ring-[var(--gold)] font-mono"
                                                             />
-                                                            <span className="text-[10px] text-[var(--text-muted)] mt-0.5">of {pending} {p.unit}</span>
+                                                            <span className="text-[10px] text-[var(--text-muted)] mt-0.5">of {pending} {unitLabel}</span>
                                                         </div>
                                                     ) : (
                                                         <div className={`font-bold font-mono ${pending > 0 ? "text-[var(--orange)]" : "text-[var(--text-muted)]"}`}>
-                                                            {pending} <span className="font-normal text-xs">{p.unit}</span>
+                                                            {pending} <span className="font-normal text-xs">{unitLabel}</span>
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="p-4 text-right font-mono font-medium">{formatINR(item.totalAmount)}</td>
+                                                <td className="p-4 text-right font-mono font-medium">{formatINR(itemTotal)}</td>
                                             </tr>
                                         );
                                     })}
@@ -351,7 +356,7 @@ Please confirm receipt and dispatch schedule.`
 
                                     return (
                                         <div key={item.id} className="p-3 bg-[var(--bg-secondary)] rounded-[var(--radius-md)] border border-[var(--border)]">
-                                            <p className="text-sm font-semibold mb-2 truncate" title={item.product?.name}>{item.product?.name}</p>
+                                            <p className="text-sm font-semibold mb-2 truncate" title={item.product?.name || item.productName || "Item"}>{item.product?.name || item.productName || "Item"}</p>
                                             <div className="grid grid-cols-2 flex-col gap-2">
                                                 <div>
                                                     <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wide">Qty (Max {remaining})</span>

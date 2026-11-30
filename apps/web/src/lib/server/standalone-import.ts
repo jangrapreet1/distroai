@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import type { StandaloneStore, StoredOrderItem } from "@/lib/server/standalone-store";
+import { recalculateCustomerBalance, type StandaloneStore, type StoredOrderItem } from "@/lib/server/standalone-store";
 
 export interface ParsedTable {
     headers: string[];
@@ -517,46 +517,46 @@ export function executeKhataImport(
     if (!customer) return null;
 
     let imported = 0;
-    for (const row of rows) {
+    const baseMs = Date.now();
+    rows.forEach((row, idx) => {
         const date = String(row.date || new Date().toISOString().split("T")[0]).slice(0, 10);
         const description = String(row.description || "Imported Statement Entry").trim();
         const sale = parseNumber(row.saleAmount);
         const ret = parseNumber(row.returnedAmount);
         const pay = parseNumber(row.paymentReceivedAmount);
         const ref = row.reference ? String(row.reference) : undefined;
+        const createdAt = new Date(baseMs + idx * 10).toISOString();
 
         if (sale > 0) {
-            store.transactions.unshift({
+            store.transactions.push({
                 id: `tx-${crypto.randomBytes(4).toString("hex")}`,
                 customerId,
-                type: "INVOICE",
+                type: "SALE",
                 amount: sale,
                 direction: "DEBIT",
                 date,
                 reference: ref,
                 description,
-                createdAt: new Date().toISOString(),
+                createdAt,
             });
-            customer.outstandingAmount = Math.round((customer.outstandingAmount + sale) * 100) / 100;
             imported++;
         }
         if (ret > 0) {
-            store.transactions.unshift({
+            store.transactions.push({
                 id: `tx-${crypto.randomBytes(4).toString("hex")}`,
                 customerId,
-                type: "CREDIT_NOTE",
+                type: "RETURN",
                 amount: ret,
                 direction: "CREDIT",
                 date,
                 reference: ref,
                 description,
-                createdAt: new Date().toISOString(),
+                createdAt,
             });
-            customer.outstandingAmount = Math.round((customer.outstandingAmount - ret) * 100) / 100;
             imported++;
         }
         if (pay > 0) {
-            store.transactions.unshift({
+            store.transactions.push({
                 id: `tx-${crypto.randomBytes(4).toString("hex")}`,
                 customerId,
                 type: "PAYMENT",
@@ -565,13 +565,13 @@ export function executeKhataImport(
                 date,
                 reference: ref,
                 description: description || "Payment Received",
-                createdAt: new Date().toISOString(),
+                createdAt,
             });
-            customer.outstandingAmount = Math.round((customer.outstandingAmount - pay) * 100) / 100;
             imported++;
         }
-    }
+    });
 
+    recalculateCustomerBalance(store, customerId);
     return { importedTransactionsCount: imported, totalProcessed: rows.length };
 }
 

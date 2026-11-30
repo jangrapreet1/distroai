@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
-import { X, Copy, Check, ExternalLink, ShieldCheck, Sparkles, Smartphone, ArrowRight } from "lucide-react";
+import { X, Copy, Check, ExternalLink, Sparkles, Smartphone, Pencil } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface UpiPaymentModalProps {
@@ -13,6 +14,7 @@ interface UpiPaymentModalProps {
     upiId: string;
     orgName: string;
     onPaymentConfirmed?: () => void;
+    onSaveUpiId?: (newUpiId: string) => Promise<void>;
 }
 
 export function UpiPaymentModal({
@@ -23,23 +25,52 @@ export function UpiPaymentModal({
     upiId,
     orgName,
     onPaymentConfirmed,
+    onSaveUpiId,
 }: UpiPaymentModalProps) {
     const [copied, setCopied] = useState(false);
+    const [editingUpi, setEditingUpi] = useState(false);
+    const [upiInput, setUpiInput] = useState(upiId);
+    const [savingUpi, setSavingUpi] = useState(false);
+
+    useEffect(() => {
+        setUpiInput(upiId);
+    }, [upiId, isOpen]);
 
     if (!isOpen) return null;
 
+    const activeUpiId = (upiInput || upiId).trim() || upiId;
+
     // Standard NPCI UPI URI
-    const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+    const upiUri = `upi://pay?pa=${encodeURIComponent(activeUpiId)}&pn=${encodeURIComponent(
         orgName
     )}&am=${amount.toFixed(2)}&tr=${encodeURIComponent(
         invoiceNumber
     )}&tn=Invoice+${encodeURIComponent(invoiceNumber)}&cu=INR`;
 
     const handleCopy = () => {
-        navigator.clipboard.writeText(upiId);
+        navigator.clipboard.writeText(activeUpiId);
         setCopied(true);
         toast.success("UPI ID copied to clipboard!");
         setTimeout(() => setCopied(false), 2000);
+    };
+
+    const handleSaveUpi = async () => {
+        const trimmed = upiInput.trim();
+        if (!trimmed || !trimmed.includes("@")) {
+            toast.error("Please enter a valid UPI ID (e.g. name@bank)");
+            return;
+        }
+        if (!onSaveUpiId) {
+            setEditingUpi(false);
+            return;
+        }
+        setSavingUpi(true);
+        try {
+            await onSaveUpiId(trimmed);
+            setEditingUpi(false);
+        } finally {
+            setSavingUpi(false);
+        }
     };
 
     return (
@@ -82,25 +113,69 @@ export function UpiPaymentModal({
                 </div>
 
                 {/* UPI Details Bar */}
-                <div className="p-3.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border)] space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-secondary)]">Payee UPI ID:</span>
-                        <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-[var(--text-primary)]">{upiId}</span>
-                            <button
-                                onClick={handleCopy}
-                                className="p-1 rounded bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--gold)] hover:text-[var(--gold-light)] transition"
-                                title="Copy UPI ID"
-                            >
-                                {copied ? <Check size={13} /> : <Copy size={13} />}
-                            </button>
-                        </div>
+                <div className="p-3.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border)] space-y-2.5">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="text-[var(--text-secondary)] shrink-0">Payee UPI ID:</span>
+                        {editingUpi ? (
+                            <div className="flex items-center gap-1.5 flex-1 justify-end">
+                                <input
+                                    type="text"
+                                    value={upiInput}
+                                    onChange={(e) => setUpiInput(e.target.value)}
+                                    placeholder="yourname@upi"
+                                    className="w-40 px-2 py-1 text-xs font-mono rounded bg-[var(--bg-secondary)] border border-[var(--gold)] text-[var(--text-primary)] focus:outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleSaveUpi}
+                                    disabled={savingUpi}
+                                    className="px-2 py-1 text-[11px] font-semibold rounded bg-[var(--gold)] text-[#07070E] hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+                                >
+                                    {savingUpi ? "..." : "Save"}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { setUpiInput(upiId); setEditingUpi(false); }}
+                                    className="px-1.5 py-1 text-[11px] rounded border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-bold text-[var(--text-primary)]">{activeUpiId}</span>
+                                {onSaveUpiId && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditingUpi(true)}
+                                        className="p-1 rounded bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--gold)] transition cursor-pointer"
+                                        title="Edit Business UPI ID"
+                                    >
+                                        <Pencil size={12} />
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={handleCopy}
+                                    className="p-1 rounded bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--gold)] hover:text-[var(--gold-light)] transition cursor-pointer"
+                                    title="Copy UPI ID"
+                                >
+                                    {copied ? <Check size={13} /> : <Copy size={13} />}
+                                </button>
+                            </div>
+                        )}
                     </div>
                     <div className="flex items-center justify-between text-xs">
                         <span className="text-[var(--text-secondary)]">Payable Amount:</span>
                         <span className="font-mono font-bold text-[var(--green-bright)]">
                             ₹{(amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                         </span>
+                    </div>
+                    <div className="pt-1 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                        <span>Change permanently in settings:</span>
+                        <Link href="/settings/gst" onClick={onClose} className="text-[var(--gold)] hover:underline font-medium">
+                            Settings → Bank & UPI
+                        </Link>
                     </div>
                 </div>
 

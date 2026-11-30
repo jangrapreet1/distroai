@@ -1,17 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import {
     getStandaloneStore,
     persistStandaloneStore,
+    resolveStoreFilePath,
     issueTokenPair,
     findUserByToken,
     computeCustomerPaymentScore,
     computeDashboardData,
+    recalculateCustomerBalance,
+    buildCustomerLedger,
+    buildCustomerStatement,
+    recordLedgerAuditLog,
+    recalculateSupplierBalance,
+    buildSupplierStatement,
     type StoredOrderItem,
+    type StoredInvoice,
+    type StoredProduct,
     type StoredUser,
     type StoredOrg,
+    type StoredTransaction,
     type StandaloneStore,
 } from "@/lib/server/standalone-store";
+import {
+    buildStatementPdfBuffer,
+    buildInvoicePdfBuffer,
+    buildSupplierStatementPdfBuffer,
+    type InvoicePdfCustomOptions,
+} from "@/lib/server/standalone-pdf";
 import {
     formatGeminiError,
     isGeminiConfigured,
@@ -118,6 +136,43 @@ function sanitizeOrg(org: StoredOrg) {
         address: org.address,
         slug: org.slug,
     };
+}
+
+const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+
+const EXTENSION_MIME_MAP: Record<string, string> = {
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    avif: "image/avif",
+};
+
+function getUploadsDir(): string {
+    return path.join(path.dirname(resolveStoreFilePath()), "uploads");
+}
+
+function detectAllowedImageFormat(buf: Uint8Array): { ext: string; mime: string } | null {
+    if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+        return { ext: "jpg", mime: "image/jpeg" };
+    }
+    if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+        return { ext: "png", mime: "image/png" };
+    }
+    if (
+        buf.length >= 12 &&
+        buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+        buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+    ) {
+        return { ext: "webp", mime: "image/webp" };
+    }
+    if (buf.length >= 12 && buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) {
+        const brand = String.fromCharCode(buf[8], buf[9], buf[10], buf[11]);
+        if (brand === "avif" || brand === "avis") {
+            return { ext: "avif", mime: "image/avif" };
+        }
+    }
+    return null;
 }
 
 async function extractUploadedTable(
@@ -501,7 +556,11 @@ async function handleStandaloneRequest(
     if (resource === "customers") {
         if (!sub1 && method === "GET") {
             for (const c of store.customers) {
-                c.paymentScore = computeCustomerPaymentScore(store, c);
+                if (store.transactions.some((t) => t.customerId === c.id)) {
+                    recalculateCustomerBalance(store, c.id);
+                } else {
+                    c.paymentScore = computeCustomerPaymentScore(store, c);
+                }
             }
             const search = (url.searchParams.get("search") || "").trim().toLowerCase();
             const filtered = search
@@ -534,19 +593,38 @@ async function handleStandaloneRequest(
                 city: body.city ? String(body.city) : undefined,
                 state: body.state ? String(body.state) : undefined,
                 fullAddress: body.fullAddress ? String(body.fullAddress) : undefined,
-                creditLimit: Number(body.creditLimit || 50000),
+                creditLimit:
+                    body.creditLimit !== undefined && body.creditLimit !== ""
+                        ? Math.max(0, Number(body.creditLimit) || 0)
+                        : 0,
                 outstandingAmount: Number(body.openingBalance || 0),
                 paymentScore: 85,
                 totalOrders: 0,
                 createdAt: new Date().toISOString(),
             };
             store.customers.unshift(created);
+            if (created.outstandingAmount > 0) {
+                store.transactions.push({
+                    id: `tx-${crypto.randomBytes(4).toString("hex")}`,
+                    customerId: created.id,
+                    type: "OPENING_BALANCE",
+                    amount: created.outstandingAmount,
+                    direction: "DEBIT",
+                    date: created.createdAt.split("T")[0],
+                    description: "Opening Balance",
+                    createdAt: created.createdAt,
+                });
+            }
             return ok(created, 201);
         }
 
         const customer = store.customers.find((c) => c.id === sub1);
         if (customer) {
-            customer.paymentScore = computeCustomerPaymentScore(store, customer);
+            if (store.transactions.some((t) => t.customerId === customer.id)) {
+                recalculateCustomerBalance(store, customer.id);
+            } else {
+                customer.paymentScore = computeCustomerPaymentScore(store, customer);
+            }
         }
         if (sub1 && !sub2) {
             if (!customer) return fail("Customer not found", 404);
@@ -588,64 +666,209 @@ async function handleStandaloneRequest(
 
         if (sub1 && sub2 === "ledger") {
             if (sub3 === "logs") {
-                return ok({ logs: [], total: 0, page: 1, limit: 20 });
+                const transactionId = url.searchParams.get("transactionId")?.trim() || "";
+                const page = Math.max(1, Number(url.searchParams.get("page") || 1));
+                const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 20)));
+                const logs = Array.isArray(store.ledgerAuditLogs) ? store.ledgerAuditLogs : [];
+                let filtered = logs.filter(
+                    (l) => l.customerId === sub1 && (!transactionId || l.entityId === transactionId)
+                );
+                const loggedEntityIds = new Set(filtered.map((l) => l.entityId));
+                // Include prior edited transactions that predate audit logging
+                const legacyEditedTxs = store.transactions.filter(
+                    (t) =>
+                        t.customerId === sub1 &&
+                        (!transactionId || t.id === transactionId) &&
+                        t.updatedAt &&
+                        t.updatedAt !== t.createdAt &&
+                        !loggedEntityIds.has(t.id)
+                );
+                if (legacyEditedTxs.length > 0) {
+                    filtered = [
+                        ...filtered,
+                        ...legacyEditedTxs.map((tx) => ({
+                            id: `log-synth-${tx.id}`,
+                            customerId: sub1,
+                            action: "UPDATE" as const,
+                            entityType: "CustomerTransaction",
+                            entityId: tx.id,
+                            createdAt: tx.updatedAt!,
+                            user: { name: "Owner" },
+                            summary: `Edited prior to detailed audit tracking (current: ${tx.type} — ₹${Number(tx.amount || 0).toLocaleString("en-IN")})`,
+                            changes: [],
+                            transactionSnapshot: {
+                                date: tx.date,
+                                type: tx.type,
+                                amount: tx.amount,
+                                description: tx.description,
+                            },
+                        })),
+                    ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+                }
+                const startIdx = (page - 1) * limit;
+                const paged = filtered.slice(startIdx, startIdx + limit);
+                return ok({ logs: paged, total: filtered.length, page, limit });
             }
-            const txs = store.transactions.filter((t) => t.customerId === sub1);
-            let running = 0;
-            const entries = txs.map((t) => {
-                running += t.direction === "DEBIT" ? t.amount : -t.amount;
-                return { ...t, runningBalance: running };
+            const ledger = buildCustomerLedger(store, sub1, {
+                startDate: url.searchParams.get("startDate"),
+                endDate: url.searchParams.get("endDate"),
+                type: url.searchParams.get("type"),
             });
-            const totalDebits = txs.filter((t) => t.direction === "DEBIT").reduce((s, t) => s + t.amount, 0);
-            const totalCredits = txs.filter((t) => t.direction === "CREDIT").reduce((s, t) => s + t.amount, 0);
-            const closingBalance = customer?.outstandingAmount ?? running;
             return ok({
-                customer,
-                openingBalance: 0,
-                closingBalance,
-                totalDebits,
-                totalCredits,
-                summary: {
-                    openingBalance: 0,
-                    totalDebits,
-                    totalCredits,
-                    netBalance: closingBalance,
-                    closingBalance,
-                },
-                entries,
-                transactions: entries,
+                customer: customer ?? null,
+                openingBalance: ledger.openingBalance,
+                closingBalance: ledger.closingBalance,
+                totalDebits: ledger.summary.totalGoodsGiven,
+                totalCredits: ledger.summary.totalGoodsReturned + ledger.summary.totalPaymentsReceived,
+                summary: ledger.summary,
+                entries: ledger.entries,
+                transactions: ledger.entries,
             });
         }
 
         if (sub1 && sub2 === "transactions") {
             if (method === "POST") {
                 const body = await readJson(req);
-                const amount = Number(body.amount || 0);
-                const rawType = String(body.type || "INVOICE").toUpperCase();
-                const isCredit = rawType === "PAYMENT" || rawType === "CREDIT_NOTE";
-                const tx = {
+                const rawAmount = Number(body.amount || 0);
+                const rawType = String(body.type || "SALE").toUpperCase();
+                const validType: StoredTransaction["type"] = (
+                    ["SALE", "RETURN", "PAYMENT", "ADJUSTMENT", "INVOICE", "CREDIT_NOTE", "DEBIT_NOTE", "OPENING_BALANCE"].includes(
+                        rawType
+                    )
+                        ? rawType
+                        : "SALE"
+                ) as StoredTransaction["type"];
+                const isCredit =
+                    validType === "PAYMENT" ||
+                    validType === "RETURN" ||
+                    validType === "CREDIT_NOTE" ||
+                    (validType === "ADJUSTMENT" && rawAmount < 0);
+                const amount = Math.abs(rawAmount);
+                const tx: StoredTransaction = {
                     id: `tx-${crypto.randomBytes(4).toString("hex")}`,
                     customerId: sub1,
-                    type: (["INVOICE", "PAYMENT", "CREDIT_NOTE", "DEBIT_NOTE", "OPENING_BALANCE"].includes(rawType)
-                        ? rawType
-                        : "INVOICE") as "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE" | "OPENING_BALANCE",
+                    type: validType,
                     amount,
-                    direction: (isCredit ? "CREDIT" : "DEBIT") as "DEBIT" | "CREDIT",
-                    date: String(body.date || new Date().toISOString().split("T")[0]),
+                    direction: isCredit ? "CREDIT" : "DEBIT",
+                    date: String(body.date || new Date().toISOString().split("T")[0]).slice(0, 10),
                     reference: body.reference ? String(body.reference) : undefined,
-                    description: String(body.description || body.notes || rawType),
+                    description: String(body.description || body.notes || validType),
                     paymentMethod: body.paymentMethod ? String(body.paymentMethod) : undefined,
+                    notes: body.notes ? String(body.notes) : undefined,
                     createdAt: new Date().toISOString(),
                 };
-                store.transactions.unshift(tx);
-                if (customer) {
-                    customer.outstandingAmount = Math.max(0, customer.outstandingAmount + (isCredit ? -amount : amount));
-                }
+                store.transactions.push(tx);
+                const { user: currentUser } = findUserByToken(store, authHeader);
+                recordLedgerAuditLog(store, {
+                    customerId: sub1,
+                    action: "CREATE",
+                    transaction: tx,
+                    user: currentUser,
+                    summary: `Added ${tx.type} entry of ₹${amount.toLocaleString("en-IN")} (${tx.description})`,
+                });
+                recalculateCustomerBalance(store, sub1);
                 return ok(tx, 201);
             }
+            if (sub3 && method === "PATCH") {
+                const existing = store.transactions.find((t) => t.id === sub3 && t.customerId === sub1);
+                if (!existing) return fail("Transaction not found", 404);
+                const body = await readJson(req);
+                const prevSnapshot = {
+                    date: existing.date,
+                    type: existing.type,
+                    amount: existing.amount,
+                    description: existing.description,
+                    paymentMethod: existing.paymentMethod ?? "",
+                    reference: existing.reference ?? "",
+                    notes: existing.notes ?? "",
+                };
+                if (body.date !== undefined) existing.date = String(body.date).slice(0, 10);
+                if (body.type !== undefined) {
+                    const nextType = String(body.type).toUpperCase();
+                    if (
+                        ["SALE", "RETURN", "PAYMENT", "ADJUSTMENT", "INVOICE", "CREDIT_NOTE", "DEBIT_NOTE", "OPENING_BALANCE"].includes(
+                            nextType
+                        )
+                    ) {
+                        existing.type = nextType as StoredTransaction["type"];
+                    }
+                }
+                if (body.amount !== undefined) {
+                    const rawAmount = Number(body.amount || 0);
+                    existing.amount = Math.abs(rawAmount);
+                    existing.direction =
+                        existing.type === "PAYMENT" ||
+                        existing.type === "RETURN" ||
+                        existing.type === "CREDIT_NOTE" ||
+                        (existing.type === "ADJUSTMENT" && rawAmount < 0)
+                            ? "CREDIT"
+                            : "DEBIT";
+                } else {
+                    existing.direction =
+                        existing.type === "PAYMENT" || existing.type === "RETURN" || existing.type === "CREDIT_NOTE"
+                            ? "CREDIT"
+                            : "DEBIT";
+                }
+                if (body.description !== undefined) existing.description = String(body.description);
+                if (body.paymentMethod !== undefined) {
+                    existing.paymentMethod = body.paymentMethod ? String(body.paymentMethod) : undefined;
+                }
+                if (body.reference !== undefined) existing.reference = body.reference ? String(body.reference) : undefined;
+                if (body.notes !== undefined) existing.notes = body.notes ? String(body.notes) : undefined;
+                existing.updatedAt = new Date().toISOString();
+
+                const diffFields: Array<{ key: keyof typeof prevSnapshot; label: string; nextVal: unknown }> = [
+                    { key: "date", label: "Date", nextVal: existing.date },
+                    { key: "type", label: "Type", nextVal: existing.type },
+                    { key: "amount", label: "Amount", nextVal: existing.amount },
+                    { key: "description", label: "Description", nextVal: existing.description },
+                    { key: "paymentMethod", label: "Payment Method", nextVal: existing.paymentMethod ?? "" },
+                    { key: "reference", label: "Reference", nextVal: existing.reference ?? "" },
+                    { key: "notes", label: "Notes", nextVal: existing.notes ?? "" },
+                ];
+                const changes = diffFields
+                    .filter((f) => String(prevSnapshot[f.key] ?? "") !== String(f.nextVal ?? ""))
+                    .map((f) => ({
+                        field: f.key,
+                        label: f.label,
+                        oldValue: prevSnapshot[f.key],
+                        newValue: f.nextVal,
+                        description: `${f.label}: ${prevSnapshot[f.key] || "—"} -> ${f.nextVal || "—"}`,
+                    }));
+                if (changes.length > 0) {
+                    const { user: currentUser } = findUserByToken(store, authHeader);
+                    recordLedgerAuditLog(store, {
+                        customerId: sub1,
+                        action: "UPDATE",
+                        transaction: existing,
+                        user: currentUser,
+                        summary: `Updated ${changes.map((c) => c.label.toLowerCase()).join(", ")}`,
+                        changes,
+                    });
+                }
+
+                recalculateCustomerBalance(store, sub1);
+                return ok(existing);
+            }
             if (sub3 && method === "DELETE") {
+                const target = store.transactions.find((t) => t.id === sub3 && t.customerId === sub1);
+                if (!target) return fail("Transaction not found", 404);
                 store.transactions = store.transactions.filter((t) => t.id !== sub3);
-                return ok({ deleted: true });
+                if (target.type === "PAYMENT" && target.reference) {
+                    store.payments = store.payments.filter(
+                        (p) => !(p.customerId === sub1 && p.receiptNumber === target.reference)
+                    );
+                }
+                const { user: currentUser } = findUserByToken(store, authHeader);
+                recordLedgerAuditLog(store, {
+                    customerId: sub1,
+                    action: "DELETE",
+                    transaction: target,
+                    user: currentUser,
+                    summary: `Deleted ${target.type} entry of ₹${Number(target.amount || 0).toLocaleString("en-IN")} (${target.description})`,
+                });
+                const newBalance = recalculateCustomerBalance(store, sub1);
+                return ok({ deleted: true, outstandingAmount: newBalance });
             }
         }
 
@@ -672,12 +895,26 @@ async function handleStandaloneRequest(
 
         if (sub1 && sub2 === "statement") {
             const { org } = findUserByToken(store, authHeader);
-            return ok({
-                org: sanitizeOrg(org),
-                customer,
-                transactions: store.transactions.filter((t) => t.customerId === sub1),
-                closingBalance: customer?.outstandingAmount ?? 0,
+            const statement = buildCustomerStatement(store, org, sub1, {
+                startDate: url.searchParams.get("startDate"),
+                endDate: url.searchParams.get("endDate"),
             });
+            if (!statement) return fail("Customer not found", 404);
+            if (sub3 === "pdf") {
+                const pdfBuffer = buildStatementPdfBuffer(statement);
+                const safeName = (statement.customer.name || "Customer")
+                    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+                    .replace(/^-|-$/g, "");
+                return new NextResponse(new Uint8Array(pdfBuffer), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "application/pdf",
+                        "Content-Disposition": `attachment; filename="RTK-Statement-${safeName || "Customer"}.pdf"`,
+                        "Cache-Control": "no-store",
+                    },
+                });
+            }
+            return ok(statement);
         }
 
         if (sub1 && sub2 === "location-request") {
@@ -702,7 +939,14 @@ async function handleStandaloneRequest(
 
         if (!sub1 && method === "POST") {
             const body = await readJson(req);
-            const created = {
+            const rawImageUrls = Array.isArray(body.imageUrls)
+                ? body.imageUrls.filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+                : [];
+            const primaryImageUrl =
+                typeof body.imageUrl === "string" && body.imageUrl.trim()
+                    ? body.imageUrl.trim()
+                    : rawImageUrls[0] || "";
+            const created: StoredProduct = {
                 id: `prod-${crypto.randomBytes(4).toString("hex")}`,
                 name: String(body.name || "New Product"),
                 sku: String(body.sku || `SKU-${Date.now().toString().slice(-5)}`),
@@ -710,15 +954,24 @@ async function handleStandaloneRequest(
                 brand: String(body.brand || "House Brand"),
                 unit: String(body.unit || "Pcs"),
                 hsnCode: body.hsnCode ? String(body.hsnCode) : undefined,
+                imageUrl: primaryImageUrl || undefined,
+                imageUrls: rawImageUrls.length > 0 ? rawImageUrls : (primaryImageUrl ? [primaryImageUrl] : []),
                 purchasePrice: Number(body.purchasePrice || 0),
                 sellingPrice: Number(body.sellingPrice || 0),
                 mrp: Number(body.mrp || body.sellingPrice || 0),
                 gstRate: Number(body.gstRate ?? 5),
-                totalQuantity: Number(body.initialStock || body.totalQuantity || 0),
-                minStockLevel: Number(body.minStockLevel || 10),
+                totalQuantity: Number(body.initialQuantity ?? body.initialStock ?? body.totalQuantity ?? 0),
+                minStockLevel: Number(body.minStockLevel ?? 10),
                 isActive: true,
                 isDraft: Boolean(body.isDraft ?? false),
                 description: body.description ? String(body.description) : undefined,
+                hasVariants: Boolean(body.hasVariants ?? false),
+                variantAttributes: Array.isArray(body.variantAttributes)
+                    ? (body.variantAttributes as Array<Record<string, unknown>>)
+                    : undefined,
+                variants: Array.isArray(body.variants)
+                    ? (body.variants as Array<Record<string, unknown>>)
+                    : undefined,
                 createdAt: new Date().toISOString(),
             };
             store.products.unshift(created);
@@ -840,7 +1093,12 @@ async function handleStandaloneRequest(
             const customer = store.customers.find((c) => c.id === body.customerId) ?? store.customers[0];
             if (!customer) return fail("Customer not found", 400);
             const rawItems = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
-            const orderType = String(body.orderType || "B2B");
+            const hasCustomerGst = Boolean(
+                (customer.gstNumber && customer.gstNumber.trim()) ||
+                    (customer.gstin && customer.gstin.trim())
+            );
+            const orderType = String(body.orderType || (customer.type === "INDIVIDUAL" && !hasCustomerGst ? "B2C" : "B2B"));
+            const applyGst = typeof body.applyGst === "boolean" ? body.applyGst : hasCustomerGst;
 
             let subtotal = 0;
             let taxAmount = 0;
@@ -849,12 +1107,14 @@ async function handleStandaloneRequest(
                 const qty = Math.max(1, Number(it.quantity || 1));
                 const price = Number(it.price ?? it.unitPrice ?? prod?.sellingPrice ?? 0);
                 const discount = Number(it.discount || 0);
-                const taxRate = Number(it.taxRate ?? prod?.gstRate ?? 0);
+                const taxRate = applyGst
+                    ? Number(it.taxRate ?? (prod?.gstRate && prod.gstRate > 0 ? prod.gstRate : 18))
+                    : 0;
                 const lineBase = Math.max(0, price * qty - discount);
-                const lineTax = orderType === "B2C" ? Math.round((lineBase - lineBase / (1 + taxRate / 100)) * 100) / 100 : Math.round(lineBase * (taxRate / 100) * 100) / 100;
-                const lineTotal = orderType === "B2C" ? lineBase : Math.round((lineBase + lineTax) * 100) / 100;
-                subtotal += orderType === "B2C" ? Math.round((lineBase - lineTax) * 100) / 100 : lineBase;
-                taxAmount += lineTax;
+                const lineTax = Math.round(lineBase * (taxRate / 100) * 100) / 100;
+                const lineTotal = Math.round((lineBase + lineTax) * 100) / 100;
+                subtotal = Math.round((subtotal + lineBase) * 100) / 100;
+                taxAmount = Math.round((taxAmount + lineTax) * 100) / 100;
 
                 if (prod) {
                     prod.totalQuantity = Math.max(0, prod.totalQuantity - qty);
@@ -908,7 +1168,7 @@ async function handleStandaloneRequest(
 
             const invSeq = store.sequences.invoice++;
             const invNum = `INV-2026-${String(invSeq).padStart(4, "0")}`;
-            store.invoices.unshift({
+            const createdInvoice: StoredInvoice & { customOptions?: Record<string, unknown> } = {
                 id: `inv-${crypto.randomBytes(4).toString("hex")}`,
                 invoiceNumber: invNum,
                 orderId: newOrder.id,
@@ -925,7 +1185,18 @@ async function handleStandaloneRequest(
                 dueDate: new Date(Date.now() + 15 * 86400_000).toISOString(),
                 items: builtItems,
                 createdAt: now,
-            });
+                ...(applyGst
+                    ? {}
+                    : {
+                          customOptions: {
+                              title: "BILL OF SUPPLY",
+                              subtitle: "Original for Recipient",
+                              showGstNumber: false,
+                              showTaxBreakup: false,
+                          },
+                      }),
+            };
+            store.invoices.unshift(createdInvoice);
             store.transactions.unshift({
                 id: `tx-${crypto.randomBytes(4).toString("hex")}`,
                 customerId: customer.id,
@@ -944,7 +1215,22 @@ async function handleStandaloneRequest(
         const order = store.orders.find((o) => o.id === sub1);
         if (sub1 && !sub2) {
             if (!order) return fail("Order not found", 404);
-            if (method === "GET") return ok(order);
+            if (method === "GET") {
+                const linkedInvoice = store.invoices.find((i) => i.orderId === order.id);
+                return ok({
+                    ...order,
+                    invoice: linkedInvoice
+                        ? {
+                              id: linkedInvoice.id,
+                              invoiceNumber: linkedInvoice.invoiceNumber,
+                              status: linkedInvoice.status,
+                              totalAmount: linkedInvoice.totalAmount,
+                              paidAmount: linkedInvoice.paidAmount,
+                              balanceAmount: linkedInvoice.balanceAmount,
+                          }
+                        : undefined,
+                });
+            }
             if (method === "PATCH") {
                 Object.assign(order, await readJson(req), { updatedAt: new Date().toISOString() });
                 return ok(order);
@@ -953,6 +1239,7 @@ async function handleStandaloneRequest(
         if (sub1 && sub2 && order) {
             const actionMap: Record<string, string> = {
                 confirm: "CONFIRMED",
+                pack: "PACKED",
                 dispatch: "DISPATCHED",
                 deliver: "DELIVERED",
                 cancel: "CANCELLED",
@@ -960,11 +1247,85 @@ async function handleStandaloneRequest(
             if (actionMap[sub2]) {
                 order.status = actionMap[sub2];
                 order.updatedAt = new Date().toISOString();
+                if (sub2 === "dispatch" || sub2 === "deliver") {
+                    for (const item of order.items) {
+                        const itRecord = item as unknown as {
+                            orderedQty?: number;
+                            deliveredQty?: number;
+                            quantity: number;
+                        };
+                        itRecord.orderedQty = itRecord.orderedQty ?? itRecord.quantity;
+                        itRecord.deliveredQty = itRecord.quantity;
+                    }
+                }
                 return ok(order);
             }
             if (sub2 === "mark-paid") {
-                order.paymentStatus = "PAID";
-                order.paidAmount = order.netAmount;
+                const body = await readJson(req);
+                const now = new Date().toISOString();
+                const remainingOrderDue = Math.max(0, Number(order.netAmount || 0) - Number(order.paidAmount || 0));
+                const rawAmount = body.amount !== undefined ? Number(body.amount) : remainingOrderDue;
+                const payAmount = Math.round(Math.max(0, Number.isFinite(rawAmount) ? rawAmount : 0) * 100) / 100;
+                if (payAmount <= 0) {
+                    return fail("Payment amount must be greater than zero.", 400);
+                }
+
+                const methodStr = String(body.method || "CASH").toUpperCase();
+                const payDate = typeof body.date === "string" && body.date.trim()
+                    ? body.date.trim().slice(0, 10)
+                    : now.split("T")[0];
+                const seq = store.sequences.payment++;
+                const receiptNumber = `RCP-2026-${String(seq).padStart(4, "0")}`;
+                const refStr = typeof body.referenceNumber === "string" && body.referenceNumber.trim()
+                    ? body.referenceNumber.trim()
+                    : undefined;
+                const notesStr = typeof body.notes === "string" && body.notes.trim() ? body.notes.trim() : undefined;
+
+                order.paidAmount = Math.round((Number(order.paidAmount || 0) + payAmount) * 100) / 100;
+                order.paymentStatus = order.paidAmount >= Number(order.netAmount || 0) ? "PAID" : "PARTIAL";
+                order.updatedAt = now;
+
+                const inv = store.invoices.find((i) => i.orderId === order.id);
+                if (inv) {
+                    inv.paidAmount = Math.round((Number(inv.paidAmount || 0) + payAmount) * 100) / 100;
+                    inv.balanceAmount = Math.round(Math.max(0, Number(inv.totalAmount || 0) - inv.paidAmount) * 100) / 100;
+                    inv.status = inv.balanceAmount <= 0 ? "PAID" : "PARTIAL";
+                }
+
+                const paidAtIso = `${payDate}T${now.split("T")[1] || "10:00:00.000Z"}`;
+                const paymentRecord = {
+                    id: `pay-${crypto.randomBytes(4).toString("hex")}`,
+                    receiptNumber,
+                    referenceNumber: refStr ?? receiptNumber,
+                    customerId: order.customerId,
+                    customer: { id: order.customerId, name: order.customer.name },
+                    invoiceId: inv?.id,
+                    invoiceNumber: inv?.invoiceNumber,
+                    amount: payAmount,
+                    method: methodStr,
+                    reference: refStr,
+                    notes: notesStr,
+                    status: "COMPLETED",
+                    paidAt: paidAtIso,
+                    createdAt: now,
+                };
+                store.payments.unshift(paymentRecord);
+
+                store.transactions.push({
+                    id: `tx-${crypto.randomBytes(4).toString("hex")}`,
+                    customerId: order.customerId,
+                    type: "PAYMENT",
+                    amount: payAmount,
+                    direction: "CREDIT",
+                    date: payDate,
+                    reference: receiptNumber,
+                    description: `Payment for Order ${order.orderNumber}${inv ? ` (${inv.invoiceNumber})` : ""}`,
+                    paymentMethod: methodStr,
+                    notes: notesStr ?? refStr,
+                    createdAt: now,
+                });
+
+                recalculateCustomerBalance(store, order.customerId);
                 return ok(order);
             }
             if (sub2 === "send-whatsapp") {
@@ -981,22 +1342,148 @@ async function handleStandaloneRequest(
         const inv = store.invoices.find((i) => i.id === sub1);
         if (sub1 && !sub2 && method === "GET") {
             if (!inv) return fail("Invoice not found", 404);
-            return ok(inv);
-        }
-        if (sub1 && sub2 === "pdf") return ok({ url: `/invoices/${sub1}`, generated: true });
-        if (sub1 && sub2 === "payment-link") {
             const { org } = findUserByToken(store, authHeader);
-            const upiId = typeof org.settings?.upiId === "string" ? org.settings.upiId : "";
-            return ok({ paymentLink: upiId ? `upi://pay?pa=${upiId}&am=${inv?.balanceAmount ?? 0}` : "" });
+            const fullCustomer = store.customers.find((c) => c.id === inv.customerId);
+            const invPayments = store.payments.filter((p) => p.invoiceId === inv.id);
+            return ok({
+                ...inv,
+                invoiceDate: (inv as unknown as { invoiceDate?: string }).invoiceDate || inv.createdAt,
+                customer: fullCustomer
+                    ? {
+                          ...inv.customer,
+                          gstNumber: fullCustomer.gstNumber ?? fullCustomer.gstin,
+                          fullAddress: fullCustomer.fullAddress,
+                          city: fullCustomer.city,
+                          state: fullCustomer.state,
+                          email: fullCustomer.email,
+                          phone: fullCustomer.phone,
+                      }
+                    : inv.customer,
+                organization: {
+                    id: org.id,
+                    name: org.name,
+                    gstNumber: org.gstNumber,
+                    address: org.address,
+                    city: org.city,
+                    state: org.state,
+                    phone: org.phone,
+                    settings: org.settings,
+                },
+                payments: invPayments,
+            });
+        }
+        if (sub1 && sub2 === "pdf") {
+            if (!inv) return fail("Invoice not found", 404);
+            const { org } = findUserByToken(store, authHeader);
+            const savedOptions = (inv as unknown as { customOptions?: InvoicePdfCustomOptions }).customOptions;
+            const safeInvNo = (inv.invoiceNumber || inv.id).replace(/[^a-zA-Z0-9._-]/g, "-");
+            if (sub3 === "stream" && method === "POST") {
+                const body = await readJson(req);
+                const opts = (body.options as InvoicePdfCustomOptions | undefined) ?? savedOptions;
+                const pdfBuffer = buildInvoicePdfBuffer(inv, org, opts);
+                return new NextResponse(new Uint8Array(pdfBuffer), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "application/pdf",
+                        "Content-Disposition": `attachment; filename="Invoice-${safeInvNo}.pdf"`,
+                        "Content-Length": String(pdfBuffer.length),
+                        "Cache-Control": "no-store",
+                    },
+                });
+            }
+            if (method === "GET") {
+                const pdfBuffer = buildInvoicePdfBuffer(inv, org, savedOptions);
+                return new NextResponse(new Uint8Array(pdfBuffer), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "application/pdf",
+                        "Content-Disposition": `attachment; filename="Invoice-${safeInvNo}.pdf"`,
+                        "Content-Length": String(pdfBuffer.length),
+                        "Cache-Control": "no-store",
+                    },
+                });
+            }
+            const pdfUrl = `/api/v1/invoices/${inv.id}/pdf`;
+            (inv as unknown as { pdfUrl?: string }).pdfUrl = pdfUrl;
+            return ok({ url: pdfUrl, pdfUrl, generated: true });
+        }
+        if (sub1 && sub2 === "custom-options" && method === "PATCH") {
+            if (!inv) return fail("Invoice not found", 404);
+            const body = await readJson(req);
+            (inv as unknown as { customOptions?: Record<string, unknown> }).customOptions = body;
+            return ok({ customOptions: body });
+        }
+        if (sub1 && sub2 === "e-waybill" && method === "POST") {
+            if (!inv) return fail("Invoice not found", 404);
+            const body = await readJson(req);
+            const distanceKm = Math.max(1, Number(body.distanceKm || 100));
+            const validityDays = Math.max(1, Math.ceil(distanceKm / 200));
+            const validUpto = new Date(Date.now() + validityDays * 86_400_000).toISOString();
+            const ewayBillNo = `1810${String(Math.floor(10000000 + Math.random() * 89999999))}`;
+            (inv as unknown as { eWayBillNumber?: string }).eWayBillNumber = ewayBillNo;
+            (inv as unknown as { ewayBillDetails?: Record<string, unknown> }).ewayBillDetails = {
+                ewayBillNo,
+                vehicleNo: body.vehicleNo ? String(body.vehicleNo) : undefined,
+                transporterName: body.transporterName ? String(body.transporterName) : undefined,
+                transporterId: body.transporterId ? String(body.transporterId) : undefined,
+                distanceKm,
+                transportDocNo: body.transportDocNo ? String(body.transportDocNo) : undefined,
+                transportMode: body.transportMode ? String(body.transportMode) : "ROAD",
+                validUpto,
+            };
+            return ok((inv as unknown as { ewayBillDetails: Record<string, unknown> }).ewayBillDetails);
+        }
+        if (sub1 && sub2 === "payment-link") {
+            if (!inv) return fail("Invoice not found", 404);
+            const { org } = findUserByToken(store, authHeader);
+            const upiId = typeof org.settings?.upiId === "string" ? org.settings.upiId.trim() : "";
+            const amount = Number(inv.balanceAmount ?? inv.totalAmount ?? 0).toFixed(2);
+            const paymentLink = upiId
+                ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(org.name)}&am=${amount}&tr=${encodeURIComponent(inv.invoiceNumber)}&tn=Invoice+${encodeURIComponent(inv.invoiceNumber)}&cu=INR`
+                : "";
+            return ok({ paymentLink, upiId });
         }
         if (sub1 && sub2 === "send") return ok({ sent: true, message: "Invoice sent to customer." });
-        if (sub1 && sub2 === "e-invoice") return ok({ irn: `IRN${Date.now()}`, status: "GENERATED" });
+        if (sub1 && sub2 === "e-invoice") {
+            if (!inv) return fail("Invoice not found", 404);
+            const irn = `IRN${Date.now()}`;
+            (inv as unknown as { eInvoiceIrn?: string }).eInvoiceIrn = irn;
+            return ok({ irn, status: "GENERATED" });
+        }
     }
 
     // ── PAYMENTS (/api/v1/payments/*) ──
     if (resource === "payments") {
         if (!sub1 && method === "GET") {
-            return ok({ data: store.payments, meta: { total: store.payments.length } });
+            const receiptRefs = new Set(store.payments.map((p) => p.receiptNumber));
+            const basePayments = store.payments.map((p) => ({
+                ...p,
+                referenceNumber: (p as { referenceNumber?: string }).referenceNumber ?? p.reference ?? p.receiptNumber,
+            }));
+            const khataPayments = store.transactions
+                .filter((t) => t.type === "PAYMENT" && (!t.reference || !receiptRefs.has(t.reference)))
+                .map((t) => {
+                    const cust = store.customers.find((c) => c.id === t.customerId);
+                    const paidAt = t.date ? `${t.date.slice(0, 10)}T10:00:00.000Z` : t.createdAt;
+                    return {
+                        id: t.id,
+                        receiptNumber: t.reference || `KHT-${t.id.slice(-4).toUpperCase()}`,
+                        referenceNumber: t.reference || t.description || "Khata Payment",
+                        customerId: t.customerId,
+                        customer: { id: t.customerId, name: cust?.name || "Customer" },
+                        amount: t.amount,
+                        method: t.paymentMethod || "CASH",
+                        reference: t.reference,
+                        notes: t.notes,
+                        status: "COMPLETED",
+                        paidAt,
+                        createdAt: t.createdAt || paidAt,
+                    };
+                });
+            const combined = [...basePayments, ...khataPayments].sort((a, b) =>
+                (b.paidAt || b.createdAt).localeCompare(a.paidAt || a.createdAt)
+            );
+            return ok({ data: combined, meta: { total: combined.length } });
         }
         if (!sub1 && method === "POST") {
             const body = await readJson(req);
@@ -1005,22 +1492,25 @@ async function handleStandaloneRequest(
             const amount = Number(body.amount || 0);
             const seq = store.sequences.payment++;
             const now = new Date().toISOString();
+            const receiptNumber = `RCP-2026-${String(seq).padStart(4, "0")}`;
+            const rawRef = body.referenceNumber ?? body.reference;
+            const refStr = rawRef ? String(rawRef) : undefined;
             const payment = {
                 id: `pay-${crypto.randomBytes(4).toString("hex")}`,
-                receiptNumber: `RCP-2026-${String(seq).padStart(4, "0")}`,
+                receiptNumber,
+                referenceNumber: refStr ?? receiptNumber,
                 customerId: customer.id,
                 customer: { id: customer.id, name: customer.name },
                 invoiceId: body.invoiceId ? String(body.invoiceId) : undefined,
                 amount,
                 method: String(body.method || "UPI"),
-                reference: body.reference ? String(body.reference) : undefined,
+                reference: refStr,
                 notes: body.notes ? String(body.notes) : undefined,
                 status: "COMPLETED",
                 paidAt: now,
                 createdAt: now,
             };
             store.payments.unshift(payment);
-            customer.outstandingAmount = Math.max(0, Math.round((customer.outstandingAmount - amount) * 100) / 100);
             if (body.invoiceId) {
                 const inv = store.invoices.find((i) => i.id === body.invoiceId);
                 if (inv) {
@@ -1029,27 +1519,62 @@ async function handleStandaloneRequest(
                     inv.status = inv.balanceAmount === 0 ? "PAID" : "PARTIAL";
                 }
             }
-            store.transactions.unshift({
+            store.transactions.push({
                 id: `tx-${crypto.randomBytes(4).toString("hex")}`,
                 customerId: customer.id,
                 type: "PAYMENT",
                 amount,
                 direction: "CREDIT",
                 date: now.split("T")[0],
-                reference: payment.receiptNumber,
+                reference: receiptNumber,
                 description: `Payment via ${payment.method}`,
                 paymentMethod: payment.method,
+                notes: payment.notes,
                 createdAt: now,
             });
+            recalculateCustomerBalance(store, customer.id);
             return ok(payment, 201);
         }
         if (sub1 === "outstanding") {
-            const items = store.customers.filter((c) => c.outstandingAmount > 0);
-            return ok({
-                totalOutstanding: items.reduce((s, c) => s + c.outstandingAmount, 0),
-                customers: items,
-                data: items,
-            });
+            for (const c of store.customers) {
+                if (store.transactions.some((t) => t.customerId === c.id)) {
+                    recalculateCustomerBalance(store, c.id);
+                } else {
+                    c.paymentScore = computeCustomerPaymentScore(store, c);
+                }
+            }
+            const nowMs = Date.now();
+            const items = store.customers
+                .filter((c) => c.outstandingAmount > 0)
+                .map((c) => {
+                    const debitDates = store.transactions
+                        .filter((t) => t.customerId === c.id && t.direction === "DEBIT" && t.date)
+                        .map((t) => new Date(t.date).getTime())
+                        .filter((ms) => Number.isFinite(ms));
+                    const avgDaysOverdue =
+                        debitDates.length > 0
+                            ? Math.max(0, Math.floor((nowMs - Math.min(...debitDates)) / 86_400_000))
+                            : 0;
+                    const buckets = {
+                        current: avgDaysOverdue <= 30 ? c.outstandingAmount : 0,
+                        overdue30: avgDaysOverdue > 30 && avgDaysOverdue <= 60 ? c.outstandingAmount : 0,
+                        overdue60: avgDaysOverdue > 60 && avgDaysOverdue <= 90 ? c.outstandingAmount : 0,
+                        overdue90: avgDaysOverdue > 90 ? c.outstandingAmount : 0,
+                    };
+                    return {
+                        customer: {
+                            id: c.id,
+                            name: c.name,
+                            phone: c.phone ?? null,
+                            paymentScore: c.paymentScore,
+                        },
+                        total: c.outstandingAmount,
+                        avgDaysOverdue,
+                        buckets,
+                    };
+                })
+                .sort((a, b) => b.total - a.total);
+            return ok(items);
         }
         if (sub1 === "collection-plan") {
             return ok({
@@ -1069,6 +1594,9 @@ async function handleStandaloneRequest(
     // ── SUPPLIERS (/api/v1/suppliers/*) ──
     if (resource === "suppliers") {
         if (!sub1 && method === "GET") {
+            for (const s of store.suppliers) {
+                recalculateSupplierBalance(store, s.id);
+            }
             return ok({ data: store.suppliers, meta: { total: store.suppliers.length } });
         }
         if (!sub1 && method === "POST") {
@@ -1092,6 +1620,7 @@ async function handleStandaloneRequest(
         const sup = store.suppliers.find((s) => s.id === sub1);
         if (sub1 && !sub2) {
             if (!sup) return fail("Supplier not found", 404);
+            recalculateSupplierBalance(store, sup.id);
             if (method === "GET") return ok(sup);
             if (method === "PATCH") {
                 Object.assign(sup, await readJson(req));
@@ -1099,12 +1628,48 @@ async function handleStandaloneRequest(
             }
         }
         if (sub1 && sub2 === "statement") {
-            return ok({ supplier: sup, entries: [], closingBalance: sup?.outstandingBalance ?? 0 });
+            const { org } = findUserByToken(store, authHeader);
+            const filters = {
+                startDate: url.searchParams.get("startDate"),
+                endDate: url.searchParams.get("endDate"),
+                statementDate: url.searchParams.get("statementDate"),
+            };
+            const statement = buildSupplierStatement(store, org, sub1, filters);
+            if (!statement) return fail("Supplier not found", 404);
+            if (sub3 === "pdf" && method === "GET") {
+                const pdfBuffer = buildSupplierStatementPdfBuffer(statement);
+                const safeName = (sup?.name || "Supplier").replace(/[^a-zA-Z0-9._-]/g, "-");
+                return new NextResponse(new Uint8Array(pdfBuffer), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "application/pdf",
+                        "Content-Disposition": `attachment; filename="Supplier-Summary-${safeName}.pdf"`,
+                        "Content-Length": String(pdfBuffer.length),
+                        "Cache-Control": "no-store",
+                    },
+                });
+            }
+            return ok(statement);
         }
         if (sub1 && sub2 === "payments" && method === "POST") {
+            if (!sup) return fail("Supplier not found", 404);
             const body = await readJson(req);
-            if (sup) sup.outstandingBalance = Math.max(0, sup.outstandingBalance - Number(body.amount || 0));
-            return ok({ recorded: true, supplier: sup }, 201);
+            const amount = Math.max(0, Number(body.amount || 0));
+            if (amount <= 0) return fail("Payment amount must be greater than zero", 400);
+            const now = new Date().toISOString();
+            const payRecord = {
+                id: `spay-${crypto.randomBytes(4).toString("hex")}`,
+                supplierId: sup.id,
+                purchaseOrderId: body.purchaseOrderId ? String(body.purchaseOrderId) : undefined,
+                amount,
+                date: String(body.date || now.slice(0, 10)).slice(0, 10),
+                paymentMethod: String(body.paymentMethod || "UPI"),
+                notes: body.notes ? String(body.notes) : undefined,
+                createdAt: now,
+            };
+            store.supplierPayments.push(payRecord);
+            recalculateSupplierBalance(store, sup.id);
+            return ok({ recorded: true, payment: payRecord, supplier: sup }, 201);
         }
     }
 
@@ -1126,11 +1691,16 @@ async function handleStandaloneRequest(
                     id: `poi-${Date.now()}-${idx}`,
                     productId: String(it.productId || ""),
                     productName: prod?.name || "Item",
+                    sku: prod?.sku,
                     quantity: qty,
+                    orderedQty: qty,
                     receivedQty: 0,
+                    deliveredQty: 0,
                     unit: String(it.unit || prod?.unit || "Pcs"),
                     price,
                     total: qty * price,
+                    totalAmount: qty * price,
+                    product: prod ? { id: prod.id, name: prod.name, sku: prod.sku, unit: prod.unit } : undefined,
                 };
             });
             const seq = store.sequences.po++;
@@ -1138,7 +1708,7 @@ async function handleStandaloneRequest(
                 id: `po-${crypto.randomBytes(4).toString("hex")}`,
                 poNumber: `PO-2026-${String(seq).padStart(4, "0")}`,
                 supplierId: sup.id,
-                supplier: { id: sup.id, name: sup.name },
+                supplier: { id: sup.id, name: sup.name, phone: sup.phone },
                 status: "ORDERED",
                 totalAmount: items.reduce((s, i) => s + i.total, 0),
                 expectedDate: body.expectedDate ? String(body.expectedDate) : undefined,
@@ -1150,17 +1720,58 @@ async function handleStandaloneRequest(
             return ok(po, 201);
         }
         const po = store.purchaseOrders.find((item) => item.id === sub1);
+        const buildEnrichedPo = (rawPo: NonNullable<typeof po>) => {
+            const sup = store.suppliers.find((s) => s.id === rawPo.supplierId);
+            return {
+                ...rawPo,
+                supplier: sup ? { id: sup.id, name: sup.name, phone: sup.phone } : rawPo.supplier,
+                items: rawPo.items.map((it) => {
+                    const prod = store.products.find((pr) => pr.id === it.productId);
+                    const orderedQty = (it as { orderedQty?: number }).orderedQty ?? it.quantity;
+                    const receivedQty = it.receivedQty ?? 0;
+                    const totalAmount = (it as { totalAmount?: number }).totalAmount ?? it.total;
+                    return {
+                        ...it,
+                        orderedQty,
+                        receivedQty,
+                        deliveredQty: receivedQty,
+                        totalAmount,
+                        product: prod
+                            ? { id: prod.id, name: prod.name, sku: prod.sku, unit: prod.unit }
+                            : { id: it.productId, name: it.productName, sku: "", unit: it.unit },
+                    };
+                }),
+            };
+        };
         if (sub1 && !sub2 && method === "GET") {
-            return po ? ok(po) : fail("Purchase order not found", 404);
+            return po ? ok(buildEnrichedPo(po)) : fail("Purchase order not found", 404);
         }
         if (sub1 && sub2 === "receive" && po) {
-            po.status = "RECEIVED";
-            for (const it of po.items) {
-                it.receivedQty = it.quantity;
-                const prod = store.products.find((item) => item.id === it.productId);
-                if (prod) prod.totalQuantity += it.quantity;
+            const body = await readJson(req);
+            const receivedLines = Array.isArray(body.items) ? (body.items as Array<Record<string, unknown>>) : [];
+            if (receivedLines.length > 0) {
+                for (const line of receivedLines) {
+                    const it = po.items.find((x) => x.id === line.poItemId);
+                    if (!it) continue;
+                    const delta = Math.max(0, Math.min(it.quantity - it.receivedQty, Number(line.receivedQty || 0)));
+                    if (delta <= 0) continue;
+                    it.receivedQty += delta;
+                    const prod = store.products.find((item) => item.id === it.productId);
+                    if (prod) prod.totalQuantity += delta;
+                }
+            } else {
+                for (const it of po.items) {
+                    const delta = Math.max(0, it.quantity - it.receivedQty);
+                    it.receivedQty = it.quantity;
+                    const prod = store.products.find((item) => item.id === it.productId);
+                    if (prod) prod.totalQuantity += delta;
+                }
             }
-            return ok(po);
+            const allDone = po.items.every((it) => it.receivedQty >= it.quantity);
+            const anyDone = po.items.some((it) => it.receivedQty > 0);
+            po.status = allDone ? "RECEIVED" : anyDone ? "PARTIALLY_DELIVERED" : po.status;
+            recalculateSupplierBalance(store, po.supplierId);
+            return ok(buildEnrichedPo(po));
         }
     }
 
@@ -1335,6 +1946,60 @@ async function handleStandaloneRequest(
         return ok({ ok: true });
     }
 
+    // ── STORAGE (/api/v1/storage/*) ──
+    if (resource === "storage") {
+        if (sub1 === "upload" && method === "POST") {
+            findUserByToken(store, authHeader);
+            const formData = await req.formData().catch(() => null);
+            const file = formData?.get("file");
+            if (!file || typeof file === "string") {
+                return fail("Please select an image file to upload.", 400);
+            }
+            if (file.size <= 0 || file.size > MAX_IMAGE_UPLOAD_BYTES) {
+                return fail("Image file must be non-empty and under 20 MB.", 400);
+            }
+            const buf = new Uint8Array(await file.arrayBuffer());
+            const detected = detectAllowedImageFormat(buf);
+            if (!detected) {
+                return fail("Only JPEG, PNG, WEBP, or AVIF images are supported.", 400);
+            }
+            const uploadsDir = getUploadsDir();
+            fs.mkdirSync(uploadsDir, { recursive: true });
+            const filename = `${crypto.randomUUID()}.${detected.ext}`;
+            const targetPath = path.join(uploadsDir, filename);
+            fs.writeFileSync(targetPath, buf);
+            const urlPath = `/api/v1/storage/local/${filename}`;
+            return ok({ url: urlPath, filename, mimeType: detected.mime, size: buf.length }, 201);
+        }
+        if (sub1 === "local" && method === "GET") {
+            const rawSegments = p.slice(2).filter(Boolean);
+            const filename = rawSegments.length === 1 ? rawSegments[0] : "";
+            if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|avif)$/i.test(filename)) {
+                return fail("File not found", 404);
+            }
+            const ext = path.extname(filename).slice(1).toLowerCase();
+            const mime = EXTENSION_MIME_MAP[ext];
+            if (!mime) {
+                return fail("File not found", 404);
+            }
+            const uploadsDir = path.resolve(getUploadsDir());
+            const filePath = path.resolve(uploadsDir, filename);
+            if (!filePath.startsWith(uploadsDir + path.sep) || !fs.existsSync(filePath)) {
+                return fail("File not found", 404);
+            }
+            const data = fs.readFileSync(filePath);
+            return new NextResponse(data, {
+                status: 200,
+                headers: {
+                    "Content-Type": mime,
+                    "Content-Length": String(data.length),
+                    "Cache-Control": "public, max-age=31536000, immutable",
+                    "X-Content-Type-Options": "nosniff",
+                },
+            });
+        }
+    }
+
     if (resource === "billing") {
         return ok({ status: "ACTIVE", message: "Billing action processed" });
     }
@@ -1474,6 +2139,8 @@ async function handleStandaloneRequest(
                         category: item.category,
                         brand: item.brand,
                         description: item.description,
+                        imageUrl: item.imageUrl,
+                        imageUrls: item.imageUrls,
                     }))
             );
         }

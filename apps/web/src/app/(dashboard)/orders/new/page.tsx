@@ -67,6 +67,7 @@ export default function NewOrderPage() {
     const createOrder = useCreateOrder();
 
     const [orderType, setOrderType] = useState<"B2B" | "B2C">("B2B");
+    const [applyGst, setApplyGst] = useState<boolean>(false);
     const [customerId, setCustomerId] = useState("");
     const [customerSearch, setCustomerSearch] = useState("");
     const [showAddCustomer, setShowAddCustomer] = useState(false);
@@ -200,43 +201,44 @@ export default function NewOrderPage() {
         return (customersRaw as any[]).find((c: any) => c.id === customerId);
     }, [customersRaw, customerId]);
 
+    const isCustomerModeLocked = Boolean(
+        selectedCustomer &&
+            (selectedCustomer.type === "INDIVIDUAL" ||
+                selectedCustomer.type === "RETAILER" ||
+                selectedCustomer.type === "WHOLESALER" ||
+                selectedCustomer.type === "INSTITUTION" ||
+                selectedCustomer.gstNumber ||
+                selectedCustomer.gstin)
+    );
+
+    const getEffectiveTaxRate = (row: OrderItemRow) => {
+        if (!applyGst) return 0;
+        return row.taxRate > 0 ? row.taxRate : 18;
+    };
+
     // ── Price & Tax Math ──
     const subtotal = useMemo(() => {
         const raw = items.reduce((s, i) => {
             if (!i.productId) return s;
-            if (orderType === "B2C") {
-                const taxable = i.price / (1 + i.taxRate / 100);
-                return s + (taxable * i.quantity) - i.discount;
-            }
             return s + (i.price * i.quantity) - i.discount;
         }, 0);
         return Math.max(0, Math.round(raw * 100) / 100);
-    }, [items, orderType]);
+    }, [items]);
 
     const taxTotal = useMemo(() => {
+        if (!applyGst) return 0;
         const raw = items.reduce((s, i) => {
             if (!i.productId) return s;
-            if (orderType === "B2C") {
-                const taxable = i.price / (1 + i.taxRate / 100);
-                const lineBase = (taxable * i.quantity) - i.discount;
-                return s + (lineBase * i.taxRate / 100);
-            }
-            const lineTotal = (i.price * i.quantity) - i.discount;
-            return s + (lineTotal * i.taxRate / 100);
+            const rate = i.taxRate > 0 ? i.taxRate : 18;
+            const lineBase = Math.max(0, (i.price * i.quantity) - i.discount);
+            return s + (lineBase * rate / 100);
         }, 0);
         return Math.max(0, Math.round(raw * 100) / 100);
-    }, [items, orderType]);
+    }, [items, applyGst]);
 
     const grandTotal = useMemo(() => {
-        if (orderType === "B2C") {
-            const raw = items.reduce((s, i) => {
-                if (!i.productId) return s;
-                return s + (i.price * i.quantity) - i.discount;
-            }, 0);
-            return Math.max(0, Math.round(raw * 100) / 100);
-        }
         return Math.max(0, Math.round((subtotal + taxTotal) * 100) / 100);
-    }, [items, orderType, subtotal, taxTotal]);
+    }, [subtotal, taxTotal]);
 
     const creditLimit = Number(selectedCustomer?.creditLimit || 0);
     const currentOutstanding = Number(selectedCustomer?.outstandingAmount || 0);
@@ -248,11 +250,13 @@ export default function NewOrderPage() {
         setCustomerId(c.id);
         setCustomerSearch(c.name);
         setShowCustomerDropdown(false);
-        if (c.type === "INDIVIDUAL") {
+        const hasGst = Boolean((c.gstNumber && String(c.gstNumber).trim()) || (c.gstin && String(c.gstin).trim()));
+        if (c.type === "INDIVIDUAL" && !hasGst) {
             setOrderType("B2C");
         } else {
             setOrderType("B2B");
         }
+        setApplyGst(hasGst);
         // Focus first row product search
         setTimeout(() => {
             const firstRowId = items[0]?.rowId;
@@ -338,6 +342,8 @@ export default function NewOrderPage() {
 
         const payload: Record<string, unknown> = {
             customerId,
+            orderType,
+            applyGst,
             warehouseId: warehouseId || undefined,
             source: "WEB",
             notes: notes || undefined,
@@ -356,8 +362,9 @@ export default function NewOrderPage() {
                 variantId: i.variantId || undefined,
                 quantity: i.quantity,
                 unit: i.unit,
-                price: orderType === "B2C" ? parseFloat((i.price / (1 + i.taxRate / 100)).toFixed(2)) : i.price,
+                price: i.price,
                 discount: i.discount,
+                taxRate: getEffectiveTaxRate(i),
             })),
         };
 
@@ -399,11 +406,20 @@ export default function NewOrderPage() {
                 </div>
 
                 <div className="flex items-center gap-2.5">
-                    {/* B2B / B2C Toggle */}
-                    <div className="flex items-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-0.5 w-full md:w-64">
+                    {/* B2B / B2C Toggle (blurred & locked when selected customer already specifies B2B or B2C) */}
+                    <div
+                        title={isCustomerModeLocked ? "Locked by selected customer's B2B/B2C profile (click Change Customer to switch)" : undefined}
+                        className={`flex items-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-0.5 w-full md:w-64 transition ${
+                            isCustomerModeLocked ? "blur-[1.5px] opacity-45 pointer-events-none select-none" : ""
+                        }`}
+                    >
                         <button
                             type="button"
-                            onClick={() => setOrderType("B2B")}
+                            disabled={isCustomerModeLocked}
+                            onClick={() => {
+                                setOrderType("B2B");
+                                setApplyGst(true);
+                            }}
                             className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition whitespace-nowrap ${
                                 orderType === "B2B"
                                     ? "bg-blue-600 text-white shadow-xs"
@@ -414,7 +430,11 @@ export default function NewOrderPage() {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setOrderType("B2C")}
+                            disabled={isCustomerModeLocked}
+                            onClick={() => {
+                                setOrderType("B2C");
+                                setApplyGst(false);
+                            }}
                             className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition whitespace-nowrap ${
                                 orderType === "B2C"
                                     ? "bg-blue-600 text-white shadow-xs"
@@ -707,10 +727,9 @@ export default function NewOrderPage() {
                             <div className="space-y-2.5 md:space-y-2 mt-2">
                                 {items.map((row, idx) => {
                                     const filteredOptions = getRowFilteredOptions(row.searchQuery ?? "");
-                                    const lineNet =
-                                        orderType === "B2C"
-                                            ? row.price * row.quantity - row.discount
-                                            : (row.price * row.quantity - row.discount) * (1 + row.taxRate / 100);
+                                    const effTaxRate = getEffectiveTaxRate(row);
+                                    const lineBase = Math.max(0, row.price * row.quantity - row.discount);
+                                    const lineNet = applyGst ? lineBase * (1 + effTaxRate / 100) : lineBase;
 
                                     return (
                                         <div
@@ -919,7 +938,7 @@ export default function NewOrderPage() {
                                             {/* Tax Rate */}
                                             <div className="col-span-3 md:col-span-1 text-center md:text-right text-xs font-mono text-zinc-600 dark:text-zinc-400 tabular-nums">
                                                 <span className="md:hidden block text-[9px] uppercase text-zinc-400 mb-0.5">GST</span>
-                                                {row.taxRate}%
+                                                {effTaxRate}%
                                             </div>
 
                                             {/* Line Total & Remove Action */}
@@ -958,13 +977,27 @@ export default function NewOrderPage() {
                             </p>
                         </div>
 
-                        <div className="w-full md:w-72 bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 space-y-2 text-xs">
+                        <div className="w-full md:w-80 bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 space-y-2 text-xs">
+                            <label className="flex items-center justify-between gap-2 pb-2 mb-1 border-b border-zinc-200 dark:border-zinc-800 cursor-pointer select-none">
+                                <span className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200 font-medium">
+                                    <input
+                                        type="checkbox"
+                                        checked={applyGst}
+                                        onChange={(e) => setApplyGst(e.target.checked)}
+                                        className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 accent-blue-600 cursor-pointer"
+                                    />
+                                    <span>Add GST (+18% on base)</span>
+                                </span>
+                                <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${applyGst ? "bg-blue-600/15 text-blue-500" : "bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500"}`}>
+                                    {applyGst ? "ON" : "OFF"}
+                                </span>
+                            </label>
                             <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
-                                <span>Taxable Subtotal:</span>
+                                <span>{applyGst ? "Taxable Subtotal:" : "Base Amount:"}</span>
                                 <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-200 font-medium">{formatINR(subtotal)}</span>
                             </div>
                             <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
-                                <span>Estimated GST:</span>
+                                <span>{applyGst ? "Estimated GST:" : "GST (Non-GST):"}</span>
                                 <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300 font-medium">{formatINR(taxTotal)}</span>
                             </div>
                             <div className="flex justify-between text-sm font-bold text-zinc-900 dark:text-zinc-100 pt-2 border-t border-zinc-200 dark:border-zinc-800">

@@ -47,12 +47,19 @@ const TITLE_OPTIONS = [
 
 export function CustomizeInvoiceModal({ open, onClose, invoice, onUpdated }: CustomizeInvoiceModalProps) {
     const existingOptions: InvoiceCustomOptions = invoice?.customOptions || {};
+    const customerHasGst = Boolean(invoice?.customer?.gstNumber || invoice?.customer?.gstin);
+    const defaultGstOn =
+        existingOptions.showGstNumber !== undefined
+            ? existingOptions.showGstNumber !== false
+            : customerHasGst || Number(invoice?.taxAmount || 0) > 0;
 
-    const [showGstNumber, setShowGstNumber] = useState<boolean>(existingOptions.showGstNumber !== false);
+    const [showGstNumber, setShowGstNumber] = useState<boolean>(defaultGstOn);
     const [showPanNumber, setShowPanNumber] = useState<boolean>(existingOptions.showPanNumber !== false);
     const [showHsnCode, setShowHsnCode] = useState<boolean>(existingOptions.showHsnCode !== false);
     const [showDiscountCol, setShowDiscountCol] = useState<boolean>(existingOptions.showDiscountCol !== false);
-    const [showTaxBreakup, setShowTaxBreakup] = useState<boolean>(existingOptions.showTaxBreakup !== false);
+    const [showTaxBreakup, setShowTaxBreakup] = useState<boolean>(
+        existingOptions.showTaxBreakup !== undefined ? existingOptions.showTaxBreakup !== false : defaultGstOn
+    );
     const [showUnit, setShowUnit] = useState<boolean>(existingOptions.showUnit !== false);
     const [showPlaceOfSupply, setShowPlaceOfSupply] = useState<boolean>(existingOptions.showPlaceOfSupply !== false);
     const [showShipTo, setShowShipTo] = useState<boolean>(existingOptions.showShipTo !== false);
@@ -106,9 +113,10 @@ export function CustomizeInvoiceModal({ open, onClose, invoice, onUpdated }: Cus
         }
     };
 
-    // Auto-suggest Bill of Supply when GST is turned off
+    // Auto-suggest Bill of Supply and remove tax breakup when GST is turned off
     const handleGstToggle = (checked: boolean) => {
         setShowGstNumber(checked);
+        setShowTaxBreakup(checked);
         if (!checked && title === "TAX INVOICE") {
             setTitle("BILL OF SUPPLY");
         } else if (checked && title === "BILL OF SUPPLY") {
@@ -261,7 +269,7 @@ export function CustomizeInvoiceModal({ open, onClose, invoice, onUpdated }: Cus
                                         Include GST Number (GSTIN)
                                     </span>
                                     <span className="text-xs text-[var(--text-muted)] block">
-                                        Show Distributor & Retailer GSTIN. Turn off for composition dealers or retail sales.
+                                        Show GSTIN and GST tax in the PDF. Untick for non-GST / composition sales (no tax added).
                                     </span>
                                 </div>
                             </label>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { X, Building2, User, CheckCircle2 } from "lucide-react";
+import { X, CheckCircle2 } from "lucide-react";
 import { useCreateCustomer, useOrg } from "@/hooks/api-hooks";
 import { parseGstin, INDIAN_STATES } from "@/lib/utils";
 
@@ -14,12 +14,22 @@ export function AddCustomerModal({ open, onClose }: { open: boolean; onClose: ()
     const [gstinMessage, setGstinMessage] = useState("");
 
     const [form, setForm] = useState({
-        name: "", contactPerson: "", phone: "", email: "", type: "RETAILER",
+        name: "", contactPerson: "", phone: "", email: "", type: "INDIVIDUAL",
         gstNumber: "", fullAddress: "", city: "", state: orgState, pincode: "",
         creditLimit: 0, creditDays: 30, whatsappNumber: "", panNumber: "",
     });
 
     const set = (key: string, value: string | number) => setForm((f) => ({ ...f, [key]: value }));
+
+    const handleGstToggle = (hasGst: boolean) => {
+        setIsRegistered(hasGst);
+        setForm((f) => ({
+            ...f,
+            type: hasGst ? (f.type === "INDIVIDUAL" ? "RETAILER" : f.type) : "INDIVIDUAL",
+            ...(hasGst ? {} : { gstNumber: "", panNumber: "" }),
+        }));
+        if (!hasGst) setGstinMessage("");
+    };
 
     // Reset state to org default when org loads
     useEffect(() => {
@@ -58,7 +68,7 @@ export function AddCustomerModal({ open, onClose }: { open: boolean; onClose: ()
         createCustomer.mutate(payload, {
             onSuccess: () => {
                 onClose();
-                setForm({ name: "", contactPerson: "", phone: "", email: "", type: "RETAILER", gstNumber: "", fullAddress: "", city: "", state: orgState, pincode: "", creditLimit: 0, creditDays: 30, whatsappNumber: "", panNumber: "" });
+                setForm({ name: "", contactPerson: "", phone: "", email: "", type: "INDIVIDUAL", gstNumber: "", fullAddress: "", city: "", state: orgState, pincode: "", creditLimit: 0, creditDays: 30, whatsappNumber: "", panNumber: "" });
                 setIsRegistered(false);
                 setGstinMessage("");
             }
@@ -76,22 +86,26 @@ export function AddCustomerModal({ open, onClose }: { open: boolean; onClose: ()
                 </div>
                 <form onSubmit={handleSubmit} className="p-5 space-y-5">
 
-                    {/* B2B / B2C Toggle */}
-                    <div className="flex bg-[var(--bg-secondary)] border border-[var(--border)] p-1 rounded-[var(--radius-lg)]">
-                        <button type="button" onClick={() => setIsRegistered(true)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-semibold rounded-[var(--radius-md)] transition ${isRegistered ? "bg-[var(--bg-card)] text-[var(--gold)] shadow-sm border border-[var(--border)]" : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"}`}>
-                            <Building2 size={16} /> Registered Business (B2B)
-                        </button>
-                        <button type="button" onClick={() => setIsRegistered(false)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-semibold rounded-[var(--radius-md)] transition ${!isRegistered ? "bg-[var(--bg-card)] text-[var(--gold)] shadow-sm border border-[var(--border)]" : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"}`}>
-                            <User size={16} /> Unregistered (B2C)
-                        </button>
-                    </div>
+                    {/* GST Registration Checkbox */}
+                    <label className="flex items-center gap-3 p-3.5 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] cursor-pointer hover:border-[var(--gold)]/40 transition">
+                        <input
+                            type="checkbox"
+                            checked={isRegistered}
+                            onChange={(e) => handleGstToggle(e.target.checked)}
+                            className="w-4 h-4 rounded border-[var(--border)] text-[var(--gold)] focus:ring-[var(--gold)] accent-[var(--gold)]"
+                        />
+                        <div>
+                            <span className="text-sm font-semibold text-[var(--text-primary)] block">Business has GST (Registered B2B)</span>
+                            <span className="text-xs text-[var(--text-muted)]">Check to enter GSTIN &amp; PAN details; leave unchecked for individual / unregistered customers.</span>
+                        </div>
+                    </label>
 
                     {/* Basic Info */}
                     <div>
                         <h3 className="text-sm font-semibold text-[var(--text-secondary)] mb-3">Basic Information</h3>
                         <div className="grid grid-cols-2 gap-4">
                             <label className="col-span-2">
-                                <span className="text-xs text-[var(--text-muted)] mb-1 block">Business Name *</span>
+                                <span className="text-xs text-[var(--text-muted)] mb-1 block">{isRegistered ? "Business Name *" : "Customer Name *"}</span>
                                 <input required value={form.name} onChange={(e) => set("name", e.target.value)} className="w-full px-3 py-2 text-sm rounded-[var(--radius-md)] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] focus:border-[var(--gold)] focus:outline-none transition" />
                             </label>
                             <label>

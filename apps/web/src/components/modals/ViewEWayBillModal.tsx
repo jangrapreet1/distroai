@@ -60,7 +60,8 @@ export function ViewEWayBillModal({
     if (!isOpen || !invoice.eWayBillNumber) return null;
 
     const ewbNumber = invoice.eWayBillNumber;
-    const invDate = new Date(invoice.invoiceDate);
+    const rawDate = invoice.invoiceDate || (invoice as { createdAt?: string }).createdAt;
+    const invDate = rawDate && !Number.isNaN(new Date(rawDate).getTime()) ? new Date(rawDate) : new Date();
     const validFromStr = invDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
     
     // Validity: In India, 1 day validity per 200 km, minimum 1 day

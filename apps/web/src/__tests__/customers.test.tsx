@@ -71,9 +71,22 @@ describe('CustomersPage and AddCustomerModal behavior', () => {
             const payload = mockMutate.mock.calls[0][0];
             expect(payload.name).toBe('Acme Corp');
             expect(payload.phone).toBe('9876543210');
-            expect(payload.type).toBe('RETAILER'); // default value
+            expect(payload.type).toBe('INDIVIDUAL'); // unregistered defaults to INDIVIDUAL
             expect(payload.state).toBe('Maharashtra'); // default value
         });
+    });
+
+    it('shows GST fields and selects RETAILER when Business has GST checkbox is checked', () => {
+        renderWithClient(<CustomersPage />);
+        fireEvent.click(screen.getByRole('button', { name: /add customer/i }));
+
+        expect(screen.queryByPlaceholderText('22AAAAA0000A1Z5')).not.toBeInTheDocument();
+        const gstCheckbox = screen.getByRole('checkbox', { name: /business has gst/i });
+        fireEvent.click(gstCheckbox);
+
+        expect(screen.getByPlaceholderText('22AAAAA0000A1Z5')).toBeInTheDocument();
+        const typeSelect = screen.getByRole('combobox', { name: /type/i }) as HTMLSelectElement;
+        expect(typeSelect.value).toBe('RETAILER');
     });
 
     it('closes the modal when Cancel button is clicked', () => {

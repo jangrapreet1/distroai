@@ -2,14 +2,18 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {
+    buildCustomerLedger,
+    buildCustomerStatement,
     computeCustomerPaymentScore,
     computeDashboardData,
     deserializeStandaloneStore,
     getStandaloneStore,
     loadStandaloneStoreFromDisk,
     persistStandaloneStore,
+    recalculateCustomerBalance,
     serializeStandaloneStore,
 } from "./standalone-store";
+import { buildStatementPdfBuffer } from "./standalone-pdf";
 import {
     buildErpContextSnapshot,
     formatGeminiError,
@@ -214,6 +218,85 @@ describe("standalone-store persistence & ERP AI grounding", () => {
 
         expect(riskScore).toBeLessThan(50);
         expect(cleanScore).toBe(85);
+    });
+
+    it("keeps historical running balances unchanged on newer payments, recalculates balance on delete, and generates RTK statement & PDF", () => {
+        const base = getStandaloneStore();
+        const org = Array.from(base.orgs.values())[0];
+        const cust = {
+            id: "cust-ledger-1",
+            name: "Sunny",
+            type: "INDIVIDUAL",
+            status: "ACTIVE",
+            isActive: true,
+            creditLimit: 50000,
+            outstandingAmount: 0,
+            paymentScore: 85,
+            totalOrders: 0,
+            createdAt: "2026-08-01T00:00:00.000Z",
+        };
+        const store = {
+            ...base,
+            customers: [cust],
+            transactions: [
+                {
+                    id: "tx-3",
+                    customerId: "cust-ledger-1",
+                    type: "PAYMENT" as const,
+                    amount: 75000,
+                    direction: "CREDIT" as const,
+                    date: "2026-11-30",
+                    description: "PAYMENT",
+                    createdAt: "2026-11-30T10:00:00.000Z",
+                },
+                {
+                    id: "tx-2",
+                    customerId: "cust-ledger-1",
+                    type: "SALE" as const,
+                    amount: 550,
+                    direction: "DEBIT" as const,
+                    date: "2026-10-07",
+                    description: "1 Bag type 3",
+                    createdAt: "2026-10-07T10:00:00.000Z",
+                },
+                {
+                    id: "tx-1",
+                    customerId: "cust-ledger-1",
+                    type: "SALE" as const,
+                    amount: 99047,
+                    direction: "DEBIT" as const,
+                    date: "2026-08-04",
+                    description: "Opening goods",
+                    createdAt: "2026-08-04T10:00:00.000Z",
+                },
+            ],
+        };
+
+        recalculateCustomerBalance(store, "cust-ledger-1");
+        expect(cust.outstandingAmount).toBe(24597);
+
+        const ledger = buildCustomerLedger(store, "cust-ledger-1");
+        expect(ledger.entries.map((e) => e.date)).toEqual(["2026-08-04", "2026-10-07", "2026-11-30"]);
+        expect(ledger.entries[0].runningBalance).toBe(99047);
+        expect(ledger.entries[1].runningBalance).toBe(99597); // Never altered by 2026-11-30 payment
+        expect(ledger.entries[2].runningBalance).toBe(24597);
+        expect(ledger.summary.totalGoodsGiven).toBe(99597);
+        expect(ledger.summary.totalPaymentsReceived).toBe(75000);
+
+        // Delete the payment -> current balance restores to 99597
+        store.transactions = store.transactions.filter((t) => t.id !== "tx-3");
+        recalculateCustomerBalance(store, "cust-ledger-1");
+        expect(cust.outstandingAmount).toBe(99597);
+
+        // Statement + PDF generation
+        const statement = buildCustomerStatement(store, org, "cust-ledger-1");
+        expect(statement).not.toBeNull();
+        expect(statement!.rows.length).toBe(2);
+        expect(statement!.summary.netBalance).toBe(99597);
+
+        const pdfBuf = buildStatementPdfBuffer(statement!);
+        expect(pdfBuf.subarray(0, 8).toString("ascii")).toBe("%PDF-1.4");
+        expect(pdfBuf.toString("latin1")).toContain("%%EOF");
     });
 
     it("detects missing or placeholder Gemini API keys", () => {

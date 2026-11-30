@@ -85,9 +85,11 @@ export function MultiImageUpload({ value = [], onChange, onUpload, disabled, cla
         setIsUploading(true);
         try {
             const newUrls: string[] = [];
+            let validCount = 0;
             for (let i = 0; i < files.length; i++) {
                 const file = files[i];
                 if (!file.type.startsWith('image/') && !file.name.match(/\.(jpg|jpeg|png|webp|avif)$/i)) continue;
+                validCount++;
 
                 // Compress image client side with fallback to raw file
                 let fileToUpload = file;
@@ -101,8 +103,14 @@ export function MultiImageUpload({ value = [], onChange, onUpload, disabled, cla
                     newUrls.push(res.url);
                 }
             }
+            if (validCount === 0 && files.length > 0) {
+                toast.error('Please select a JPEG, PNG, WEBP, or AVIF image.');
+                return;
+            }
             if (newUrls.length > 0) {
                 onChange([...value, ...newUrls]);
+            } else if (validCount > 0) {
+                toast.error('Image upload failed. Please try again.');
             }
         } catch (error: any) {
             console.error('Upload failed', error);
@@ -227,8 +235,7 @@ export function MultiImageUpload({ value = [], onChange, onUpload, disabled, cla
                 multiple
                 ref={fileInputRef}
                 onChange={onChangeInput}
-                accept="image/jpeg, image/png, image/webp"
-                capture="environment"
+                accept="image/jpeg, image/png, image/webp, image/avif"
                 className="hidden"
                 disabled={disabled || isUploading}
             />

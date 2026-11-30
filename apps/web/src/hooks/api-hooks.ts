@@ -226,6 +226,7 @@ export function useCreateCustomerTransaction(customerId: string) {
             apiClient.post(`/api/v1/customers/${customerId}/transactions`, data).then((r) => r.data),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ["customers", customerId, "ledger"] });
+            qc.invalidateQueries({ queryKey: ["customers", customerId, "statement"] });
             qc.invalidateQueries({ queryKey: ["customers", customerId] });
             qc.invalidateQueries({ queryKey: ["customers"] });
             qc.invalidateQueries({ queryKey: ["payments", "outstanding"] });
@@ -244,6 +245,7 @@ export function useUpdateCustomerTransaction(customerId: string) {
             apiClient.patch(`/api/v1/customers/${customerId}/transactions/${id}`, data).then((r) => r.data),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ["customers", customerId, "ledger"] });
+            qc.invalidateQueries({ queryKey: ["customers", customerId, "statement"] });
             qc.invalidateQueries({ queryKey: ["customers", customerId] });
             qc.invalidateQueries({ queryKey: ["customers"] });
             qc.invalidateQueries({ queryKey: ["payments", "outstanding"] });
@@ -262,6 +264,7 @@ export function useDeleteCustomerTransaction(customerId: string) {
             apiClient.delete(`/api/v1/customers/${customerId}/transactions/${id}`).then((r) => r.data),
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: ["customers", customerId, "ledger"] });
+            qc.invalidateQueries({ queryKey: ["customers", customerId, "statement"] });
             qc.invalidateQueries({ queryKey: ["customers", customerId] });
             qc.invalidateQueries({ queryKey: ["customers"] });
             qc.invalidateQueries({ queryKey: ["payments", "outstanding"] });

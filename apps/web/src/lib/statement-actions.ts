@@ -126,14 +126,15 @@ export async function printCustomerStatement({
     const blob = new Blob([response.data], { type: 'application/pdf' });
     const blobUrl = window.URL.createObjectURL(blob);
 
-    // Create an invisible iframe
+    // Create an off-screen sized iframe (0x0 can stall Chromium's PDF plugin)
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '0';
+    iframe.style.width = '1px';
+    iframe.style.height = '1px';
     iframe.style.border = '0';
+    iframe.style.opacity = '0';
     iframe.src = blobUrl;
 
     document.body.appendChild(iframe);

@@ -12,6 +12,13 @@ interface Notification {
     ts: number;
 }
 
+const READ_TS_KEY = 'notif-read-ts';
+const READ_KEYS_STORAGE = 'notif-read-keys';
+
+function getNotificationKey(n: Notification): string {
+    return `${n.href}::${n.msg}`;
+}
+
 export function NotificationBell({ notifications }: { notifications: Notification[] }) {
     const [notifOpen, setNotifOpen] = useState(false);
     const notifRef = useRef<HTMLDivElement>(null);
@@ -27,25 +34,42 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
     }, [notifOpen]);
 
     const [lastReadTs, setLastReadTs] = useState(0);
+    const [readKeys, setReadKeys] = useState<Set<string>>(new Set());
 
     useEffect(() => {
         try {
-            const stored = localStorage.getItem('notif-read-ts');
+            const stored = localStorage.getItem(READ_TS_KEY);
             if (stored) setLastReadTs(Number(stored));
+            const storedKeys = localStorage.getItem(READ_KEYS_STORAGE);
+            if (storedKeys) {
+                const parsed = JSON.parse(storedKeys);
+                if (Array.isArray(parsed)) {
+                    setReadKeys(new Set(parsed.filter((k): k is string => typeof k === 'string')));
+                }
+            }
         } catch {
             // Ignore storage errors in private browsing
         }
     }, []);
 
-    const unreadCount = useMemo(() => notifications.filter(n => n.ts > lastReadTs).length, [notifications, lastReadTs]);
+    const isUnread = (n: Notification) => !readKeys.has(getNotificationKey(n)) && n.ts > lastReadTs;
+
+    const unreadCount = useMemo(
+        () => notifications.filter((n) => !readKeys.has(getNotificationKey(n)) && n.ts > lastReadTs).length,
+        [notifications, lastReadTs, readKeys]
+    );
     const markAllRead = () => {
         const now = Date.now();
+        const nextKeys = new Set(readKeys);
+        notifications.forEach((n) => nextKeys.add(getNotificationKey(n)));
         try {
-            localStorage.setItem('notif-read-ts', String(now));
+            localStorage.setItem(READ_TS_KEY, String(now));
+            localStorage.setItem(READ_KEYS_STORAGE, JSON.stringify(Array.from(nextKeys).slice(-100)));
         } catch {
             // Ignore storage errors in private browsing
         }
         setLastReadTs(now);
+        setReadKeys(nextKeys);
     };
 
     return (
@@ -67,7 +91,7 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
                     </div>
                     {notifications.length > 0 ? notifications.map((n, i) => (
                         <Link key={i} href={n.href} onClick={() => setNotifOpen(false)}
-                            className={`block p-3 border-b border-[var(--border)] last:border-0 hover:bg-[var(--bg-card-hover)] transition cursor-pointer ${n.ts > lastReadTs ? 'bg-[var(--gold)]/[0.03]' : ''}`}>
+                            className={`block p-3 border-b border-[var(--border)] last:border-0 hover:bg-[var(--bg-card-hover)] transition cursor-pointer ${isUnread(n) ? 'bg-[var(--gold)]/[0.03]' : ''}`}>
                             <p className="text-sm text-[var(--text-primary)]">{n.msg}</p>
                             <p className="text-[10px] mt-0.5" style={{ color: n.color }}>{n.t}</p>
                         </Link>

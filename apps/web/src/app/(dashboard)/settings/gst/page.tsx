@@ -40,7 +40,7 @@ function GstTab() {
 
     const [form, setForm] = useState<Record<string, unknown>>({});
     useEffect(() => {
-        if (settings) setForm({
+        if (settingsData) setForm({
             invoicePrefix: settings.invoicePrefix ?? "INV",
             orderPrefix: settings.orderPrefix ?? "ORD",
             poPrefix: settings.poPrefix ?? "PO",
@@ -51,7 +51,7 @@ function GstTab() {
             bankBranch: settings.bankBranch ?? "",
             upiId: settings.upiId ?? "",
         });
-    }, [settings?.invoicePrefix]);
+    }, [settingsData]);
 
     const set = (k: string, v: unknown) => setForm((f) => ({ ...f, [k]: v }));
     const handleSave = () => { updateSettings.mutate(form); };

@@ -115,29 +115,33 @@ export function TransactionHistoryModal({
                       </div>
 
                       {/* Explicit Before & After Badges for updates */}
-                      {log.changes && log.changes.length > 0 && (
+                      {log.changes && log.changes.length > 0 ? (
                         <div className="pt-1.5 space-y-1.5 border-t border-[var(--border)]/60 text-[11px]">
                           {log.changes.map((c, idx) => (
-                            <div key={idx} className="flex items-center justify-between py-0.5">
-                              <span className="text-[var(--text-muted)] font-medium">
+                            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 py-0.5">
+                              <span className="text-[var(--text-muted)] font-medium shrink-0">
                                 {c.label}:
                               </span>
-                              <div className="flex items-center gap-1.5 font-mono">
-                                <span className="px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 line-through">
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono min-w-0">
+                                <span className="px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 line-through break-all">
                                   {typeof c.oldValue === "number" && c.field.toLowerCase().includes("amount")
                                     ? formatINR(c.oldValue)
-                                    : String(c.oldValue ?? "—")}
+                                    : String(c.oldValue ?? "—") || "—"}
                                 </span>
-                                <ArrowRight size={11} className="text-[var(--text-muted)]" />
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-semibold">
+                                <ArrowRight size={11} className="text-[var(--text-muted)] shrink-0" />
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-semibold break-all">
                                   {typeof c.newValue === "number" && c.field.toLowerCase().includes("amount")
                                     ? formatINR(c.newValue)
-                                    : String(c.newValue ?? "—")}
+                                    : String(c.newValue ?? "—") || "—"}
                                 </span>
                               </div>
                             </div>
                           ))}
                         </div>
+                      ) : isUpdate && (
+                        <p className="pt-1.5 border-t border-[var(--border)]/60 text-[11px] text-[var(--text-muted)]">
+                          Before/after field values were not recorded for this earlier edit. Any new edit will show exact Before → After changes here.
+                        </p>
                       )}
                     </div>
                   </div>
