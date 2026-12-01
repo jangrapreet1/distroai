@@ -1,4 +1,5 @@
 import apiClient, { getApiError } from '@/lib/api-client';
+import { printPdfBlob } from '@/lib/statement-actions';
 import toast from 'react-hot-toast';
 
 export interface SupplierStatementFilterParams {
@@ -72,48 +73,7 @@ export async function printSupplierStatement({
     );
 
     const blob = new Blob([response.data], { type: 'application/pdf' });
-    const blobUrl = window.URL.createObjectURL(blob);
-
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.src = blobUrl;
-
-    document.body.appendChild(iframe);
-
-    let hasPrinted = false;
-    const cleanup = () => {
-      if (document.body.contains(iframe)) {
-        document.body.removeChild(iframe);
-      }
-      window.URL.revokeObjectURL(blobUrl);
-    };
-
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        hasPrinted = true;
-        toast.dismiss(toastId);
-        setTimeout(cleanup, 60000);
-      } catch {
-        window.open(blobUrl, '_blank');
-        toast.success('Opened statement in new tab for printing', { id: toastId });
-        setTimeout(cleanup, 120000);
-      }
-    };
-
-    setTimeout(() => {
-      if (!hasPrinted) {
-        window.open(blobUrl, '_blank');
-        toast.dismiss(toastId);
-        setTimeout(cleanup, 120000);
-      }
-    }, 4000);
+    printPdfBlob(blob, toastId);
   } catch (error: unknown) {
     const apiErr = typeof getApiError === 'function' ? getApiError(error) : undefined;
     toast.error(apiErr?.message || 'Failed to print statement', { id: toastId });

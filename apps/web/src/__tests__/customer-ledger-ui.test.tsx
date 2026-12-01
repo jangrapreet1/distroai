@@ -871,6 +871,36 @@ describe("Customer Ledger UI & Account Management Suite (Milestone M3)", () => {
       expect(window.URL.createObjectURL).toHaveBeenCalledWith(mockBlob);
     });
 
+    it("triggers only a single print or fallback popup when iframe onload runs", async () => {
+      jest.useFakeTimers();
+      const openSpy = jest.spyOn(window, "open").mockImplementation(() => null);
+      const mockBlob = new Blob(["%PDF-1.4 binary content"], { type: "application/pdf" });
+      (apiClient.get as jest.Mock).mockResolvedValue({ data: mockBlob });
+
+      await printCustomerStatement({ customerId });
+
+      const iframes = document.querySelectorAll("iframe");
+      const iframe = iframes[iframes.length - 1] as HTMLIFrameElement;
+      const printSpy = jest.fn(() => {
+        throw new Error("Blocked iframe print");
+      });
+      Object.defineProperty(iframe, "contentWindow", {
+        value: { focus: jest.fn(), print: printSpy },
+        configurable: true,
+      });
+
+      // Fire onload twice and advance past the 4s fallback timer
+      iframe.onload?.(new Event("load"));
+      iframe.onload?.(new Event("load"));
+      jest.advanceTimersByTime(5000);
+
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+
+      openSpy.mockRestore();
+      jest.useRealTimers();
+    });
+
     it("renders StatementModal negative net balance with Math.abs and Cr indicator", () => {
       (useCustomerStatement as jest.Mock).mockReturnValue({
         data: {

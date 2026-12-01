@@ -103,6 +103,61 @@ export async function downloadCustomerStatementPdf({
 }
 
 /**
+ * Prints a PDF Blob via an off-screen iframe with a single-execution fallback to a new tab.
+ */
+export function printPdfBlob(blob: Blob, toastId: string): void {
+  const blobUrl = window.URL.createObjectURL(blob);
+
+  // Create an off-screen sized iframe (0x0 can stall Chromium's PDF plugin)
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.left = '-9999px';
+  iframe.style.top = '0';
+  iframe.style.width = '1px';
+  iframe.style.height = '1px';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.src = blobUrl;
+
+  document.body.appendChild(iframe);
+
+  let handled = false;
+  const cleanup = () => {
+    if (document.body.contains(iframe)) {
+      document.body.removeChild(iframe);
+    }
+    window.URL.revokeObjectURL(blobUrl);
+  };
+
+  // Safety timeout: if iframe onload fails to trigger within 4s, fallback to new tab
+  const fallbackTimer = setTimeout(() => {
+    if (handled) return;
+    handled = true;
+    window.open(blobUrl, '_blank');
+    toast.dismiss(toastId);
+    setTimeout(cleanup, 120000);
+  }, 4000);
+
+  iframe.onload = () => {
+    if (handled) return;
+    handled = true;
+    clearTimeout(fallbackTimer);
+
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      toast.dismiss(toastId);
+      setTimeout(cleanup, 60000);
+    } catch {
+      // Fallback for browsers blocking iframe print execution
+      window.open(blobUrl, '_blank');
+      toast.success('Opened statement in new tab for printing', { id: toastId });
+      setTimeout(cleanup, 120000);
+    }
+  };
+}
+
+/**
  * Triggers an in-browser print dialog for the customer statement.
  * Uses an invisible iframe with fallback to window.open for maximum compatibility.
  */
@@ -124,52 +179,7 @@ export async function printCustomerStatement({
     );
 
     const blob = new Blob([response.data], { type: 'application/pdf' });
-    const blobUrl = window.URL.createObjectURL(blob);
-
-    // Create an off-screen sized iframe (0x0 can stall Chromium's PDF plugin)
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.left = '-9999px';
-    iframe.style.top = '0';
-    iframe.style.width = '1px';
-    iframe.style.height = '1px';
-    iframe.style.border = '0';
-    iframe.style.opacity = '0';
-    iframe.src = blobUrl;
-
-    document.body.appendChild(iframe);
-
-    let hasPrinted = false;
-    const cleanup = () => {
-      if (document.body.contains(iframe)) {
-        document.body.removeChild(iframe);
-      }
-      window.URL.revokeObjectURL(blobUrl);
-    };
-
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        hasPrinted = true;
-        toast.dismiss(toastId);
-        setTimeout(cleanup, 60000);
-      } catch {
-        // Fallback for browsers blocking iframe print execution
-        window.open(blobUrl, '_blank');
-        toast.success('Opened statement in new tab for printing', { id: toastId });
-        setTimeout(cleanup, 120000);
-      }
-    };
-
-    // Safety timeout: if iframe onload fails to trigger within 4s, fallback to new tab
-    setTimeout(() => {
-      if (!hasPrinted) {
-        window.open(blobUrl, '_blank');
-        toast.dismiss(toastId);
-        setTimeout(cleanup, 120000);
-      }
-    }, 4000);
+    printPdfBlob(blob, toastId);
   } catch (error: unknown) {
     const message = await extractBlobErrorMessage(error);
     toast.error(message, { id: toastId });
