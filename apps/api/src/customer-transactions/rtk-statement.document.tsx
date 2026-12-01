@@ -13,9 +13,17 @@ export function getReactPdf(customReactPdf?: any) {
 
 /* ─── Domain Interface Contracts ─── */
 
+export interface RTKStatementRowItem {
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+}
+
 export interface RTKStatementRowData {
   date: string;
   particulars: string;
+  items?: RTKStatementRowItem[];
   amount?: number | null;
   goodsGivenAmount?: number | null;
   returned?: number | null;
@@ -243,12 +251,21 @@ export const styles: any = new Proxy({}, {
   },
 });
 
-/* ─── Helper: Currency Cell Formatter ─── */
+/* ─── Helper: Currency & Date Formatters ─── */
 const formatCellAmount = (val: number | null | undefined): string => {
   if (val === null || val === undefined || isNaN(val)) {
     return '—';
   }
   return `₹${Number(val).toFixed(2)}`;
+};
+
+const formatDateDDMMYYYY = (val: string | null | undefined): string => {
+  if (!val) return '—';
+  const match = String(val).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return `${match[3]}-${match[2]}-${match[1]}`;
+  }
+  return String(val);
 };
 
 /* ─── RTK 5-Column Statement Document Component ─── */
@@ -308,7 +325,7 @@ export const RTKStatementPDFDocument: React.FC<{
             {customer.phone ? (
               <Text style={currentStyles.customerDetail}>Phone: {customer.phone}</Text>
             ) : null}
-            <Text style={currentStyles.customerDetail}>Date: {statementDate}</Text>
+            <Text style={currentStyles.customerDetail}>Date: {formatDateDDMMYYYY(statementDate)}</Text>
           </View>
         </View>
 
@@ -332,8 +349,50 @@ export const RTKStatementPDFDocument: React.FC<{
             const amountVal = row.amount ?? row.goodsGivenAmount;
             const returnedVal = row.returned ?? row.returnedAmount;
             const paymentVal = row.paymentReceived ?? row.paymentReceivedAmount;
+            const hasItems = Array.isArray(row.items) && row.items.length > 0;
+            const formattedDate = formatDateDDMMYYYY(row.date);
 
             const isAlt = idx % 2 === 1;
+
+            if (hasItems && row.items) {
+              const isReturnRow = returnedVal != null && amountVal == null;
+              return (
+                <View
+                  key={idx}
+                  style={[currentStyles.tableRow, isAlt ? currentStyles.tableRowAlt : {}]}
+                  wrap={false}
+                >
+                  <Text style={[currentStyles.tdCell, currentStyles.colDate]}>{formattedDate}</Text>
+                  <View style={{ width: '85%' }}>
+                    {row.items.map((item, itemIdx) => {
+                      const itemTotal = Number(item.amount ?? item.quantity * item.unitPrice);
+                      return (
+                        <View
+                          key={itemIdx}
+                          style={{
+                            flexDirection: 'row',
+                            marginBottom: itemIdx < row.items!.length - 1 ? 2.5 : 0,
+                          }}
+                        >
+                          <Text style={[currentStyles.tdCell, { width: '47.06%' }]}>
+                            {`${item.productName} (${item.quantity} @ ₹${Number(item.unitPrice).toFixed(2)})`}
+                          </Text>
+                          <Text style={[currentStyles.tdCell, { width: '17.65%', textAlign: 'right' }]}>
+                            {isReturnRow ? '—' : formatCellAmount(itemTotal)}
+                          </Text>
+                          <Text style={[currentStyles.tdCell, { width: '17.65%', textAlign: 'right' }]}>
+                            {isReturnRow ? formatCellAmount(itemTotal) : '—'}
+                          </Text>
+                          <Text style={[currentStyles.tdCell, { width: '17.64%', textAlign: 'right' }]}>
+                            {itemIdx === 0 ? formatCellAmount(paymentVal) : '—'}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            }
 
             return (
               <View
@@ -341,7 +400,7 @@ export const RTKStatementPDFDocument: React.FC<{
                 style={[currentStyles.tableRow, isAlt ? currentStyles.tableRowAlt : {}]}
                 wrap={false}
               >
-                <Text style={[currentStyles.tdCell, currentStyles.colDate]}>{row.date}</Text>
+                <Text style={[currentStyles.tdCell, currentStyles.colDate]}>{formattedDate}</Text>
                 <Text style={[currentStyles.tdCell, currentStyles.colGoodsGiven]}>
                   {row.particulars || '—'}
                 </Text>

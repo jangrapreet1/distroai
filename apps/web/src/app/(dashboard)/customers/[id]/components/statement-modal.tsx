@@ -16,6 +16,13 @@ interface StatementModalProps {
 
 type DatePreset = "ALL_TIME" | "THIS_MONTH" | "LAST_30_DAYS" | "CURRENT_FY" | "CUSTOM";
 
+function formatStatementDate(val?: string | null): string {
+  if (!val) return "—";
+  const m = String(val).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return formatDate(val);
+}
+
 export function StatementModal({ open, isOpen, onClose, customerId, customerName }: StatementModalProps) {
   const isVisible = open ?? isOpen ?? false;
   const [preset, setPreset] = useState<DatePreset>("ALL_TIME");
@@ -198,7 +205,7 @@ export function StatementModal({ open, isOpen, onClose, customerId, customerName
                 </div>
                 <div className="flex justify-between items-center text-xs text-[var(--text-muted)] mt-4 px-2">
                   <div>Customer: <strong className="text-[var(--text-primary)]">{statement.customer?.name || customerName}</strong></div>
-                  <div>Date: <strong className="text-[var(--text-primary)]">{formatDate(statement.statementDate)}</strong></div>
+                  <div>Date: <strong className="text-[var(--text-primary)]">{formatStatementDate(statement.statementDate)}</strong></div>
                 </div>
               </div>
 
@@ -222,21 +229,57 @@ export function StatementModal({ open, isOpen, onClose, customerId, customerName
                         </td>
                       </tr>
                     ) : (
-                      statement.rows.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-[var(--text-primary)]/[0.02] transition-colors">
-                          <td className="py-2.5 px-3 text-[var(--text-secondary)] whitespace-nowrap">{formatDate(row.date)}</td>
-                          <td className="py-2.5 px-3 text-[var(--text-primary)] leading-relaxed">{row.particulars}</td>
-                          <td className="py-2.5 px-3 text-right font-medium" style={{ fontFamily: "var(--font-mono)" }}>
-                            {row.goodsGivenAmount != null ? formatINR(row.goodsGivenAmount) : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-medium text-[var(--orange)]" style={{ fontFamily: "var(--font-mono)" }}>
-                            {row.returnedAmount != null ? formatINR(row.returnedAmount) : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-medium text-[var(--green-bright)]" style={{ fontFamily: "var(--font-mono)" }}>
-                            {row.paymentReceivedAmount != null ? formatINR(row.paymentReceivedAmount) : "—"}
-                          </td>
-                        </tr>
-                      ))
+                      statement.rows.map((row, idx) => {
+                        const rowItems = Array.isArray(row.items) && row.items.length > 0 ? row.items : null;
+                        const isReturn = row.returnedAmount != null && row.goodsGivenAmount == null;
+                        return (
+                          <tr key={idx} className="hover:bg-[var(--text-primary)]/[0.02] transition-colors align-top">
+                            <td className="py-2.5 px-3 text-[var(--text-secondary)] whitespace-nowrap">{formatStatementDate(row.date)}</td>
+                            <td className="py-2.5 px-3 text-[var(--text-primary)] leading-relaxed">
+                              {rowItems ? (
+                                <div className="space-y-1">
+                                  {rowItems.map((it, i) => (
+                                    <div key={i}>
+                                      {it.productName} ({it.quantity} @ ₹{Number(it.unitPrice).toLocaleString("en-IN")})
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="whitespace-pre-line">{row.particulars}</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-medium" style={{ fontFamily: "var(--font-mono)" }}>
+                              {rowItems && !isReturn ? (
+                                <div className="space-y-1">
+                                  {rowItems.map((it, i) => (
+                                    <div key={i}>{formatINR(it.amount ?? it.quantity * it.unitPrice)}</div>
+                                  ))}
+                                </div>
+                              ) : row.goodsGivenAmount != null ? (
+                                formatINR(row.goodsGivenAmount)
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-medium text-[var(--orange)]" style={{ fontFamily: "var(--font-mono)" }}>
+                              {rowItems && isReturn ? (
+                                <div className="space-y-1">
+                                  {rowItems.map((it, i) => (
+                                    <div key={i}>{formatINR(it.amount ?? it.quantity * it.unitPrice)}</div>
+                                  ))}
+                                </div>
+                              ) : row.returnedAmount != null ? (
+                                formatINR(row.returnedAmount)
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-medium text-[var(--green-bright)]" style={{ fontFamily: "var(--font-mono)" }}>
+                              {row.paymentReceivedAmount != null ? formatINR(row.paymentReceivedAmount) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>

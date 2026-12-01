@@ -109,6 +109,12 @@ export interface RTKStatementData {
   rows: Array<{
     date: string;
     particulars: string;
+    items?: Array<{
+      productName: string;
+      quantity: number;
+      unitPrice: number;
+      amount: number;
+    }>;
     amount?: number | null;
     goodsGivenAmount?: number | null;
     returned?: number | null;

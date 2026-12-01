@@ -1114,12 +1114,21 @@ export class CustomerTransactionsService {
 
     // Transform to RTK 5-column rows with dual aliases for complete compatibility
     const rows = ledger.entries.map((entry) => {
+      const hasItems = Array.isArray(entry.items) && entry.items.length > 0;
+      const mappedItems = hasItems
+        ? entry.items.map((i) => ({
+            productName: i.productName,
+            quantity: Number(i.quantity),
+            unitPrice: round2(i.unitPrice),
+            amount: round2(i.amount ?? Number(i.quantity) * Number(i.unitPrice)),
+          }))
+        : undefined;
+
       let particulars = entry.description || '';
-      if (entry.items && entry.items.length > 0) {
-        const itemDetail = entry.items
-          .map((i) => `${i.productName} (${i.quantity} @ ₹${round2(i.unitPrice)})`)
-          .join(', ');
-        particulars = particulars ? `${particulars} — ${itemDetail}` : itemDetail;
+      if (mappedItems && mappedItems.length > 0) {
+        particulars = mappedItems
+          .map((i) => `${i.productName} (${i.quantity} @ ₹${i.unitPrice})`)
+          .join('\n');
       }
 
       let amount: number | undefined;
@@ -1155,6 +1164,7 @@ export class CustomerTransactionsService {
       return {
         date: entry.date,
         particulars,
+        items: mappedItems,
         amount: amount ?? null,
         goodsGivenAmount: amount ?? null,
         returned: returned ?? null,

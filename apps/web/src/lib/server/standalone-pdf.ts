@@ -16,6 +16,12 @@ function formatAmount(val: number | null | undefined): string {
     return `Rs.${Number(val).toLocaleString("en-IN")}`;
 }
 
+function formatDateDDMMYYYY(val: string | null | undefined): string {
+    if (!val) return "-";
+    const m = String(val).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : String(val);
+}
+
 function wrapText(text: string, maxChars: number): string[] {
     const cleaned = text.replace(/\s+/g, " ").trim();
     if (!cleaned) return ["-"];
@@ -121,7 +127,7 @@ export function buildStatementPdfBuffer(statement: RTKStatementData): Buffer {
 
         const title = `RTK - ${(statement.customer.name || "CUSTOMER").toUpperCase()} ACCOUNT SUMMARY${continued ? " (CONT.)" : ""}`;
         stream += drawText("F2", 11, left, y, title);
-        stream += drawText("F1", 9, right - 120, y, `Date: ${statement.statementDate}`);
+        stream += drawText("F1", 9, right - 120, y, `Date: ${formatDateDDMMYYYY(statement.statementDate)}`);
         y -= 14;
         stream += drawText("F1", 9, left, y, `Customer: ${statement.customer.name}${statement.customer.phone ? ` (${statement.customer.phone})` : ""}`);
         y -= 16;
@@ -154,15 +160,28 @@ export function buildStatementPdfBuffer(statement: RTKStatementData): Buffer {
                 addHeader(true);
             }
 
-            stream += drawText("F1", 8.5, left, y, row.date || "-");
-            stream += drawText("F1", 8.5, left + 70, y, descLines[0]);
-            stream += drawText("F1", 8.5, right - 210, y, formatAmount(row.goodsGivenAmount));
-            stream += drawText("F1", 8.5, right - 140, y, formatAmount(row.returnedAmount));
-            stream += drawText("F1", 8.5, right - 70, y, formatAmount(row.paymentReceivedAmount));
+            stream += drawText("F1", 8.5, left, y, formatDateDDMMYYYY(row.date));
+            if (Array.isArray(row.items) && row.items.length > 0) {
+                const isReturn = row.returnedAmount != null && row.goodsGivenAmount == null;
+                row.items.forEach((it, itemIdx) => {
+                    if (itemIdx > 0) y -= 12;
+                    const itemLine = `${it.productName} (${it.quantity} @ Rs.${Number(it.unitPrice).toLocaleString("en-IN")})`;
+                    const itemAmt = it.amount ?? it.quantity * it.unitPrice;
+                    stream += drawText("F1", 8.5, left + 70, y, itemLine.slice(0, 48));
+                    stream += drawText("F1", 8.5, right - 210, y, isReturn ? "-" : formatAmount(itemAmt));
+                    stream += drawText("F1", 8.5, right - 140, y, isReturn ? formatAmount(itemAmt) : "-");
+                    stream += drawText("F1", 8.5, right - 70, y, itemIdx === 0 ? formatAmount(row.paymentReceivedAmount) : "-");
+                });
+            } else {
+                stream += drawText("F1", 8.5, left + 70, y, descLines[0]);
+                stream += drawText("F1", 8.5, right - 210, y, formatAmount(row.goodsGivenAmount));
+                stream += drawText("F1", 8.5, right - 140, y, formatAmount(row.returnedAmount));
+                stream += drawText("F1", 8.5, right - 70, y, formatAmount(row.paymentReceivedAmount));
 
-            for (let li = 1; li < descLines.length; li++) {
-                y -= 11;
-                stream += drawText("F1", 8.5, left + 70, y, descLines[li]);
+                for (let li = 1; li < descLines.length; li++) {
+                    y -= 11;
+                    stream += drawText("F1", 8.5, left + 70, y, descLines[li]);
+                }
             }
 
             y -= 8;
@@ -502,7 +521,7 @@ export function buildSupplierStatementPdfBuffer(statement: SupplierStatementData
 
         const title = `SUPPLIER ACCOUNT SUMMARY - ${(statement.supplier.name || "SUPPLIER").toUpperCase()}${continued ? " (CONT.)" : ""}`;
         stream += drawText("F2", 11, left, y, title.slice(0, 62));
-        stream += drawText("F1", 9, right - 120, y, `Date: ${statement.statementDate}`);
+        stream += drawText("F1", 9, right - 120, y, `Date: ${formatDateDDMMYYYY(statement.statementDate)}`);
         y -= 14;
         stream += drawText("F1", 9, left, y, `Supplier: ${statement.supplier.name}${statement.supplier.phone ? ` (${statement.supplier.phone})` : ""}`);
         y -= 16;
