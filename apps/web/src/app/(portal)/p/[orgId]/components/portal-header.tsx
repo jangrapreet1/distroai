@@ -36,7 +36,7 @@ export function PortalHeader({ storeInfo }: { storeInfo: StoreInfo | undefined }
 
     return (
         <>
-            <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#000000]/80 border-b border-[#222]">
+            <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#000000]/80 border-b border-[#222] pt-[env(safe-area-inset-top)]">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
                     {/* Brand */}
                     <Link href={`/p/${orgId}`} className="flex items-center gap-3 shrink-0">

@@ -263,8 +263,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {sidebarOpen && (
                     <div className="fixed inset-0 z-50 lg:hidden">
                         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-                        <aside className="absolute left-0 top-0 bottom-0 w-72 bg-[var(--bg-secondary)] border-r border-[var(--border)] flex flex-col animate-in slide-in-from-left">
-                            <div className="absolute right-3 top-3">
+                        <aside className="absolute left-0 top-0 bottom-0 w-72 bg-[var(--bg-secondary)] border-r border-[var(--border)] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] animate-in slide-in-from-left">
+                            <div className="absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top))]">
                                 <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Close navigation menu" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"><X size={20} /></button>
                             </div>
                             <SidebarContent {...sidebarProps} onNavClick={() => setSidebarOpen(false)} />
@@ -275,7 +275,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {/* Main content */}
                 <div className="flex-1 flex flex-col min-w-0">
                     {/* Topbar */}
-                    <header className="h-14 border-b border-[var(--border)] flex items-center justify-between px-3 sm:px-4 lg:px-6 bg-[var(--bg-secondary)]/80 backdrop-blur-lg sticky top-0 z-30">
+                    <header className="border-b border-[var(--border)] bg-[var(--bg-secondary)]/80 backdrop-blur-lg sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
+                        <div className="h-14 flex items-center justify-between px-3 sm:px-4 lg:px-6">
                         <div className="flex items-center gap-2.5">
                             <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation menu" className="lg:hidden text-[var(--text-secondary)] p-1.5 rounded-lg hover:bg-[var(--bg-card)] transition">
                                 <Menu size={20} />
@@ -388,6 +389,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     </div>
                                 )}
                             </div>
+                        </div>
                         </div>
                     </header>
 

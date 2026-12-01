@@ -44,8 +44,8 @@ export function LandingNavbar() {
             transition={{ duration: 0.5, ease: "easeOut" }}
             className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
                 scrolled
-                    ? "bg-[var(--bg-primary)]/95 backdrop-blur-xl border-b border-[var(--border)] py-3 shadow-xl shadow-black/20"
-                    : "bg-[var(--bg-primary)]/95 sm:bg-transparent backdrop-blur-xl sm:backdrop-blur-none border-b border-[var(--border)] sm:border-transparent py-3 sm:py-6"
+                    ? "bg-[var(--bg-primary)]/95 backdrop-blur-xl border-b border-[var(--border)] pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] shadow-xl shadow-black/20"
+                    : "bg-[var(--bg-primary)]/95 sm:bg-transparent backdrop-blur-xl sm:backdrop-blur-none border-b border-[var(--border)] sm:border-transparent pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:py-6"
             }`}
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">

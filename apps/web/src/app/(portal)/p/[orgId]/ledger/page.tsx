@@ -82,7 +82,7 @@ export default function LedgerPage({ params }: { params: Promise<{ orgId: string
 
     return (
         <div className="min-h-screen bg-[#050505] text-[#f4f4f5]">
-            <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#050505]/80 border-b border-[#222]">
+            <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#050505]/80 border-b border-[#222] pt-[env(safe-area-inset-top)]">
                 <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
                     <button onClick={() => router.push(`/p/${orgId}`)} className="p-2 -ml-2 text-zinc-400 hover:text-white rounded-full hover:bg-white/10 transition">
                         <ArrowLeft className="w-5 h-5" />
