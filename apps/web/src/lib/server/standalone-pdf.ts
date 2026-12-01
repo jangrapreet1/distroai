@@ -165,7 +165,7 @@ export function buildStatementPdfBuffer(statement: RTKStatementData): Buffer {
                 const isReturn = row.returnedAmount != null && row.goodsGivenAmount == null;
                 row.items.forEach((it, itemIdx) => {
                     if (itemIdx > 0) y -= 12;
-                    const itemLine = `${it.productName} (${it.quantity} @ Rs.${Number(it.unitPrice).toLocaleString("en-IN")})`;
+                    const itemLine = `${it.productName} (${it.quantity}${it.unit ? ` ${it.unit}` : ""} @ Rs.${Number(it.unitPrice).toLocaleString("en-IN")})`;
                     const itemAmt = it.amount ?? it.quantity * it.unitPrice;
                     stream += drawText("F1", 8.5, left + 70, y, itemLine.slice(0, 48));
                     stream += drawText("F1", 8.5, right - 210, y, isReturn ? "-" : formatAmount(itemAmt));

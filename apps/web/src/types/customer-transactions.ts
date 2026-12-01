@@ -114,6 +114,7 @@ export interface RTKStatementData {
       quantity: number;
       unitPrice: number;
       amount: number;
+      unit?: string | null;
     }>;
     amount?: number | null;
     goodsGivenAmount?: number | null;

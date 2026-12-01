@@ -28,6 +28,7 @@ export interface TransactionItemInput {
   quantity: number | string | { toNumber?(): number; toString(): string };
   unitPrice: number | string | { toNumber?(): number; toString(): string };
   amount: number | string | { toNumber?(): number; toString(): string };
+  unit?: string | null;
 }
 
 export interface TransactionInput {
@@ -51,6 +52,7 @@ export interface LedgerItemOutput {
   quantity: number;
   unitPrice: number;
   amount: number;
+  unit?: string | null;
 }
 
 export interface LedgerEntryWithBalance {
@@ -309,6 +311,7 @@ export function calculateCustomerLedger(
         quantity: q,
         unitPrice: p,
         amount: a,
+        unit: item.unit ?? null,
       };
     });
 
@@ -370,7 +373,7 @@ export function toRtkStatementRows(
     // If items exist, construct item details string
     if (entry.items && entry.items.length > 0) {
       const itemsDetail = entry.items
-        .map((it) => `${it.productName} (${it.quantity} @ ₹${it.unitPrice.toFixed(2)})`)
+        .map((it) => `${it.productName} (${it.quantity}${it.unit ? ` ${it.unit}` : ''} @ ₹${it.unitPrice.toFixed(2)})`)
         .join(', ');
       particulars = particulars ? `${particulars} — ${itemsDetail}` : itemsDetail;
     }

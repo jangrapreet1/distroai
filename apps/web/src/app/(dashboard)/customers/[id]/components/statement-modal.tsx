@@ -240,7 +240,7 @@ export function StatementModal({ open, isOpen, onClose, customerId, customerName
                                 <div className="space-y-1">
                                   {rowItems.map((it, i) => (
                                     <div key={i}>
-                                      {it.productName} ({it.quantity} @ ₹{Number(it.unitPrice).toLocaleString("en-IN")})
+                                      {it.productName} ({it.quantity}{it.unit ? ` ${it.unit}` : ""} @ ₹{Number(it.unitPrice).toLocaleString("en-IN")})
                                     </div>
                                   ))}
                                 </div>

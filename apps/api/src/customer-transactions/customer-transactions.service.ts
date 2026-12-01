@@ -851,6 +851,7 @@ export class CustomerTransactionsService {
           quantity: it.quantity,
           unitPrice: it.unitPrice,
           amount: it.amount,
+          unit: it.unit ?? null,
         })),
       })),
       {
@@ -1121,13 +1122,14 @@ export class CustomerTransactionsService {
             quantity: Number(i.quantity),
             unitPrice: round2(i.unitPrice),
             amount: round2(i.amount ?? Number(i.quantity) * Number(i.unitPrice)),
+            unit: i.unit ?? null,
           }))
         : undefined;
 
       let particulars = entry.description || '';
       if (mappedItems && mappedItems.length > 0) {
         particulars = mappedItems
-          .map((i) => `${i.productName} (${i.quantity} @ ₹${i.unitPrice})`)
+          .map((i) => `${i.productName} (${i.quantity}${i.unit ? ` ${i.unit}` : ''} @ ₹${i.unitPrice})`)
           .join('\n');
       }
 
