@@ -319,7 +319,7 @@ export function CustomerLedgerTable({
                           <div key={it.id || idx} className="flex items-center justify-between py-1 border-b border-[var(--border)]/40 last:border-0">
                             <div>
                               <p className="font-medium text-[var(--text-primary)]">{it.productName}</p>
-                              <p className="text-[10px] text-[var(--text-muted)]">{it.quantity} {it.unit || "pcs"} @ ₹{it.unitPrice}</p>
+                              <p className="text-[10px] text-[var(--text-muted)]">{it.quantity} {it.unit || "pcs"} @ ₹{it.unitPrice}/{it.unit || "pcs"}</p>
                             </div>
                             <span className="font-mono font-semibold text-[var(--text-primary)]">{formatINR(it.amount)}</span>
                           </div>

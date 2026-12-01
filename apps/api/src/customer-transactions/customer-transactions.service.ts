@@ -1129,7 +1129,7 @@ export class CustomerTransactionsService {
       let particulars = entry.description || '';
       if (mappedItems && mappedItems.length > 0) {
         particulars = mappedItems
-          .map((i) => `${i.productName} (${i.quantity}${i.unit ? ` ${i.unit}` : ''} @ ₹${i.unitPrice})`)
+          .map((i) => `${i.productName} (${i.quantity}${i.unit ? ` ${i.unit}` : ''} @ ₹${i.unitPrice}${i.unit ? `/${i.unit}` : ''})`)
           .join('\n');
       }
 

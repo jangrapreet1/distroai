@@ -373,7 +373,7 @@ export function toRtkStatementRows(
     // If items exist, construct item details string
     if (entry.items && entry.items.length > 0) {
       const itemsDetail = entry.items
-        .map((it) => `${it.productName} (${it.quantity}${it.unit ? ` ${it.unit}` : ''} @ ₹${it.unitPrice.toFixed(2)})`)
+        .map((it) => `${it.productName} (${it.quantity}${it.unit ? ` ${it.unit}` : ''} @ ₹${it.unitPrice.toFixed(2)}${it.unit ? `/${it.unit}` : ''})`)
         .join(', ');
       particulars = particulars ? `${particulars} — ${itemsDetail}` : itemsDetail;
     }

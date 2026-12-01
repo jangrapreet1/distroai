@@ -376,7 +376,7 @@ export const RTKStatementPDFDocument: React.FC<{
                           }}
                         >
                           <Text style={[currentStyles.tdCell, { width: '47.06%' }]}>
-                            {`${item.productName} (${item.quantity}${item.unit ? ` ${item.unit}` : ''} @ ₹${Number(item.unitPrice).toFixed(2)})`}
+                            {`${item.productName} (${item.quantity}${item.unit ? ` ${item.unit}` : ''} @ ₹${Number(item.unitPrice).toFixed(2)}${item.unit ? `/${item.unit}` : ''})`}
                           </Text>
                           <Text style={[currentStyles.tdCell, { width: '17.65%', textAlign: 'right' }]}>
                             {isReturnRow ? '—' : formatCellAmount(itemTotal)}
